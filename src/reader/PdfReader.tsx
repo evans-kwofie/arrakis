@@ -3,6 +3,7 @@ import type { RenderTask } from "pdfjs-dist";
 import { BookRecord } from "../types/book";
 import { LoadedPdf, loadPdf } from "../pdf/pdf";
 import { ReadingRadio } from "./ReadingRadio";
+import { PageTurnSoundPlayer } from "./pageTurnSound";
 import "./PdfReader.css";
 
 type Props = { book: BookRecord; onClose: () => void; onProgress: (location: string, progress: number) => void };
@@ -17,7 +18,7 @@ export function PdfReader({ book, onClose, onProgress }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const loadedPdf = useRef<LoadedPdf | undefined>(undefined);
   const renderTask = useRef<RenderTask | undefined>(undefined);
-  const pageSound = useRef<HTMLAudioElement | undefined>(undefined);
+  const pageSound = useRef<PageTurnSoundPlayer | undefined>(undefined);
   const [page, setPage] = useState(() => savedPage(book.lastLocation));
   const [pages, setPages] = useState(0);
   const [zoom, setZoom] = useState(1);
@@ -28,9 +29,7 @@ export function PdfReader({ book, onClose, onProgress }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    const sound = new Audio("/audio/page-turn/recorded-page-turn.wav");
-    sound.preload = "auto";
-    sound.volume = .24;
+    const sound = new PageTurnSoundPlayer();
     pageSound.current = sound;
     loadPdf(book.file).then((loaded) => {
       if (cancelled) return void loaded.destroy();
@@ -45,7 +44,7 @@ export function PdfReader({ book, onClose, onProgress }: Props) {
     return () => {
       cancelled = true;
       renderTask.current?.cancel();
-      pageSound.current?.pause();
+      pageSound.current?.dispose();
       void loadedPdf.current?.destroy();
     };
   }, [book]);
@@ -113,8 +112,7 @@ export function PdfReader({ book, onClose, onProgress }: Props) {
     setPage((current) => {
       const next = Math.max(1, Math.min(pages || 1, current + amount));
       if (next !== current) {
-        const sound = pageSound.current;
-        if (sound) { sound.currentTime = 0; void sound.play().catch(() => undefined); }
+        pageSound.current?.play(amount > 0 ? "next" : "previous", "soft");
       }
       return next;
     });

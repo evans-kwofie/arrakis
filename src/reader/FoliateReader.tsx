@@ -11,13 +11,13 @@ import { FEATURES } from "../config/features";
 import { ReadingRadio } from "./ReadingRadio";
 import { DictionaryPanel } from "./DictionaryPanel";
 import { dictionaryTerm } from "./dictionary";
+import { PageTurnSoundLevel, PageTurnSoundPlayer } from "./pageTurnSound";
 
 type Props = { book: BookRecord; onClose: () => void; onProgress: (location: string, progress: number) => void };
 type ReaderTheme = "paper" | "sepia" | "night";
 type ReaderFont = "literary" | "modern" | "classic";
 type ReaderLayout = "single" | "spread";
-type PageTurnSound = "off" | "soft" | "full";
-type ReaderSettingsState = { theme: ReaderTheme; font: ReaderFont; fontSize: number; lineHeight: number; pageWidth: number; layout: ReaderLayout; pageTurnSound: PageTurnSound };
+type ReaderSettingsState = { theme: ReaderTheme; font: ReaderFont; fontSize: number; lineHeight: number; pageWidth: number; layout: ReaderLayout; pageTurnSound: PageTurnSoundLevel };
 type Selection = { value: string; excerpt: string };
 type SelectionMenuState = { x: number; y: number; placement: "above" | "below"; highlightId?: string };
 
@@ -87,7 +87,7 @@ export function FoliateReader({ book, onClose, onProgress }: Props) {
   const view = useRef<FoliateViewElement | undefined>(undefined);
   const onProgressRef = useRef(onProgress);
   const saveTimer = useRef<number | undefined>(undefined);
-  const pageTurnAudio = useRef<HTMLAudioElement | undefined>(undefined);
+  const pageTurnSound = useRef<PageTurnSoundPlayer | undefined>(undefined);
   const latestProgress = useRef<{ location: string; progress: number } | undefined>(undefined);
   const currentLocation = useRef(book.lastLocation ?? "");
   const currentSection = useRef(0);
@@ -95,6 +95,7 @@ export function FoliateReader({ book, onClose, onProgress }: Props) {
   const marksRef = useRef<ReaderMark[]>([]);
   const settingsKey = "arrakis-reader-settings";
   const [settings, setSettings] = useState<ReaderSettingsState>(() => ({ ...DEFAULT_SETTINGS, ...readStored<Partial<ReaderSettingsState>>(settingsKey, {}) }));
+  const settingsRef = useRef(settings);
   const [marks, setMarks] = useState<ReaderMark[]>(() => listBookAnnotations(book.id));
   const [toc, setToc] = useState<TocItem[]>([]);
   const [tocOpen, setTocOpen] = useState(false);
@@ -118,7 +119,7 @@ export function FoliateReader({ book, onClose, onProgress }: Props) {
 
   useEffect(() => { onProgressRef.current = onProgress; }, [onProgress]);
   useEffect(() => { marksRef.current = marks; saveBookAnnotations(book.id, marks); }, [book.id, marks]);
-  useEffect(() => { localStorage.setItem(settingsKey, JSON.stringify(settings)); applySettings(view.current, settings); }, [settings]);
+  useEffect(() => { settingsRef.current = settings; localStorage.setItem(settingsKey, JSON.stringify(settings)); applySettings(view.current, settings); }, [settings]);
   useEffect(() => {
     if (tocOpen || settingsOpen || notesOpen || narrationOpen || dictionaryOpen) setRadioOpen(false);
   }, [dictionaryOpen, narrationOpen, notesOpen, settingsOpen, tocOpen]);
@@ -126,15 +127,10 @@ export function FoliateReader({ book, onClose, onProgress }: Props) {
     if (tocOpen || settingsOpen || notesOpen || narrationOpen) setDictionaryOpen(false);
   }, [narrationOpen, notesOpen, settingsOpen, tocOpen]);
   useEffect(() => {
-    const audio = new Audio("/audio/page-turn/recorded-page-turn.wav");
-    audio.preload = "auto";
-    audio.load();
-    pageTurnAudio.current = audio;
-    return () => { audio.pause(); pageTurnAudio.current = undefined; };
+    const player = new PageTurnSoundPlayer();
+    pageTurnSound.current = player;
+    return () => { player.dispose(); pageTurnSound.current = undefined; };
   }, []);
-  useEffect(() => {
-    if (pageTurnAudio.current) pageTurnAudio.current.volume = settings.pageTurnSound === "full" ? .46 : settings.pageTurnSound === "soft" ? .24 : 0;
-  }, [settings.pageTurnSound]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -323,12 +319,7 @@ export function FoliateReader({ book, onClose, onProgress }: Props) {
   }
 
   function playPageTurn(direction: "next" | "previous") {
-    const audio = pageTurnAudio.current;
-    if (!audio || audio.volume === 0) return;
-    audio.pause();
-    audio.currentTime = 0;
-    audio.playbackRate = direction === "next" ? 1 : .94;
-    void audio.play().catch((cause) => console.warn("Could not play page-turn sound", cause));
+    pageTurnSound.current?.play(direction, settingsRef.current.pageTurnSound);
   }
 
   function leaveReader() {
@@ -441,7 +432,7 @@ export function FoliateReader({ book, onClose, onProgress }: Props) {
     <ContentsPanel open={tocOpen} toc={toc} title={book.title} onClose={() => setTocOpen(false)} onNavigate={navigate} />
     <NotesPanel open={notesOpen} marks={marks} activeMarkId={activeMarkId} draft={noteDraft} onDraft={setNoteDraft} onSave={saveNote} onClose={() => { setNotesOpen(false); setActiveMarkId(undefined); }} onGoTo={async (mark) => { narration.stop(); await view.current?.goTo(mark.value); setNotesOpen(false); setActiveMarkId(undefined); flash(mark.kind === "note" ? "Returned to note" : "Returned to highlight"); }} onRemove={removeMark} />
     <DictionaryPanel open={dictionaryOpen} word={dictionaryWord} onClose={() => setDictionaryOpen(false)} onSearch={setDictionaryWord} />
-    <ReadingSettings open={settingsOpen} settings={settings} onChange={setSettings} onClose={() => setSettingsOpen(false)} />
+    <ReadingSettings open={settingsOpen} settings={settings} onChange={setSettings} onSoundPreview={(level) => pageTurnSound.current?.play("next", level)} onClose={() => setSettingsOpen(false)} />
     {FEATURES.systemNarration && <NarrationPanel open={narrationOpen} supported={narration.supported} voices={narration.voices} voiceURI={narration.voiceURI} rate={narration.rate} status={narration.status} error={narration.error} onVoice={narration.setVoiceURI} onRate={narration.setRate} onPlay={() => void narration.start()} onPause={narration.pause} onStop={narration.stop} onClose={() => setNarrationOpen(false)} />}
     {zoomImage && <ImageZoomOverlay image={zoomImage} onClose={() => setZoomImage(undefined)} />}
   </main>;
@@ -469,9 +460,9 @@ function SelectionMenu({ state, marks, onHighlight, onRecolor, onNote, onDefine,
   return <div className={`selection-menu selection-menu-${state.placement}`} style={{ left: state.x, top: state.y }} role="menu"><div className="selection-colors" aria-label="Highlight color">{HIGHLIGHT_COLORS.map((color) => <button key={color.value} className={existing?.color === color.value ? "selected" : ""} style={{ "--swatch": color.value } as React.CSSProperties} aria-label={`${existing ? "Change to" : "Highlight in"} ${color.name}`} title={color.name} onClick={() => existing ? onRecolor(existing.id, color.value) : onHighlight(color.value)} />)}</div><i className="selection-divider" /><button className="selection-action selection-define" onClick={onDefine}><span>Aa</span> Define</button><button className="selection-action" onClick={onNote}><span>＋</span> Note</button>{existing && <button className="selection-action selection-remove" onClick={() => onRemove(existing.id)}>Remove</button>}<button className="selection-close" onClick={onClose} aria-label="Close annotation menu">×</button></div>;
 }
 
-function ReadingSettings({ open, settings, onChange, onClose }: { open: boolean; settings: ReaderSettingsState; onChange: (settings: ReaderSettingsState) => void; onClose: () => void }) {
+function ReadingSettings({ open, settings, onChange, onSoundPreview, onClose }: { open: boolean; settings: ReaderSettingsState; onChange: (settings: ReaderSettingsState) => void; onSoundPreview: (level: PageTurnSoundLevel) => void; onClose: () => void }) {
   const update = <K extends keyof ReaderSettingsState>(key: K, value: ReaderSettingsState[K]) => onChange({ ...settings, [key]: value });
-  return <aside className={`reader-panel reading-settings ${open ? "open" : ""}`}><header><div><small>APPEARANCE</small><strong>Reading settings</strong></div><button onClick={onClose}>Done</button></header><section><small>TYPEFACE</small><div className="settings-options">{(["literary", "modern", "classic"] as ReaderFont[]).map((font) => <button key={font} className={settings.font === font ? "selected" : ""} onClick={() => update("font", font)}>{font[0].toUpperCase() + font.slice(1)}</button>)}</div></section><section><small>PAGE</small><div className="theme-options">{(["paper", "sepia", "night"] as ReaderTheme[]).map((theme) => <button key={theme} className={`${theme} ${settings.theme === theme ? "selected" : ""}`} aria-label={theme} onClick={() => update("theme", theme)} />)}</div></section><section><small>LAYOUT</small><div className="layout-options"><button className={settings.layout === "single" ? "selected" : ""} onClick={() => update("layout", "single")}>Single</button><button className={settings.layout === "spread" ? "selected" : ""} onClick={() => update("layout", "spread")}>Spread</button></div></section><section><small>PAGE SOUND</small><div className="sound-options">{(["off", "soft", "full"] as PageTurnSound[]).map((sound) => <button key={sound} className={settings.pageTurnSound === sound ? "selected" : ""} onClick={() => update("pageTurnSound", sound)}>{sound[0].toUpperCase() + sound.slice(1)}</button>)}</div></section><SettingRange label="TEXT SIZE" value={settings.fontSize} min={15} max={25} step={1} output={`${settings.fontSize}px`} onChange={(value) => update("fontSize", value)} /><SettingRange label="LINE HEIGHT" value={settings.lineHeight} min={1.4} max={2.05} step={0.05} output={settings.lineHeight.toFixed(2)} onChange={(value) => update("lineHeight", value)} />{settings.layout === "single" && <SettingRange label="PAGE WIDTH" value={settings.pageWidth} min={520} max={820} step={20} output={`${settings.pageWidth}px`} onChange={(value) => update("pageWidth", value)} />}</aside>;
+  return <aside className={`reader-panel reading-settings ${open ? "open" : ""}`}><header><div><small>APPEARANCE</small><strong>Reading settings</strong></div><button onClick={onClose}>Done</button></header><section><small>TYPEFACE</small><div className="settings-options">{(["literary", "modern", "classic"] as ReaderFont[]).map((font) => <button key={font} className={settings.font === font ? "selected" : ""} onClick={() => update("font", font)}>{font[0].toUpperCase() + font.slice(1)}</button>)}</div></section><section><small>PAGE</small><div className="theme-options">{(["paper", "sepia", "night"] as ReaderTheme[]).map((theme) => <button key={theme} className={`${theme} ${settings.theme === theme ? "selected" : ""}`} aria-label={theme} onClick={() => update("theme", theme)} />)}</div></section><section><small>LAYOUT</small><div className="layout-options"><button className={settings.layout === "single" ? "selected" : ""} onClick={() => update("layout", "single")}>Single</button><button className={settings.layout === "spread" ? "selected" : ""} onClick={() => update("layout", "spread")}>Spread</button></div></section><section><small>PAGE SOUND</small><div className="sound-options">{(["off", "soft", "full"] as PageTurnSoundLevel[]).map((sound) => <button key={sound} className={settings.pageTurnSound === sound ? "selected" : ""} onClick={() => { update("pageTurnSound", sound); onSoundPreview(sound); }}>{sound[0].toUpperCase() + sound.slice(1)}</button>)}</div></section><SettingRange label="TEXT SIZE" value={settings.fontSize} min={15} max={25} step={1} output={`${settings.fontSize}px`} onChange={(value) => update("fontSize", value)} /><SettingRange label="LINE HEIGHT" value={settings.lineHeight} min={1.4} max={2.05} step={0.05} output={settings.lineHeight.toFixed(2)} onChange={(value) => update("lineHeight", value)} />{settings.layout === "single" && <SettingRange label="PAGE WIDTH" value={settings.pageWidth} min={520} max={820} step={20} output={`${settings.pageWidth}px`} onChange={(value) => update("pageWidth", value)} />}</aside>;
 }
 
 function SettingRange({ label, value, min, max, step, output, onChange }: { label: string; value: number; min: number; max: number; step: number; output: string; onChange: (value: number) => void }) {
