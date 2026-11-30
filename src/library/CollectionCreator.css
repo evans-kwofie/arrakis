@@ -1,0 +1,105 @@
+.collection-section-head {
+  position: relative;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  padding: 0 4px 0 11px;
+}
+
+.collection-section-head > small {
+  margin: 0;
+  color: #5f625c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .14em;
+}
+
+.library-nav .collection-add {
+  position: relative;
+  display: block;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  color: #777a73;
+}
+
+.collection-add > span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+}
+
+.collection-add > span::before,
+.collection-add > span::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 1px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+
+.collection-add > span::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.library-nav .collection-add:hover,
+.library-nav .collection-add[aria-expanded="true"] {
+  color: #e2ded5;
+  background: #292a25;
+}
+
+.collection-form {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  display: grid;
+  gap: 12px;
+  width: 286px;
+  padding: 15px;
+  border: 1px solid #46473f;
+  border-radius: 11px;
+  background: #282923;
+  box-shadow: 0 20px 48px rgb(0 0 0/.48), 0 3px 10px rgb(0 0 0/.22);
+}
+
+.collection-form::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 170px;
+  width: 9px;
+  height: 9px;
+  border-top: 1px solid #46473f;
+  border-left: 1px solid #46473f;
+  background: #282923;
+  transform: rotate(45deg);
+}
+
+.collection-form label { display: grid; gap: 6px; }
+.collection-form label > span,
+.collection-form legend { color: #777972; font-size: 7px; font-weight: 700; letter-spacing: .14em; }
+.collection-form input,
+.collection-form textarea { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #41423b; border-radius: 7px; outline: 0; color: #e0ddd4; background: #22231f; font-size: 10px; }
+.collection-form textarea { height: 62px; resize: none; line-height: 1.45; }
+.collection-form input::placeholder,
+.collection-form textarea::placeholder { color: #62645e; }
+.collection-form input:focus,
+.collection-form textarea:focus { border-color: #65665d; }
+.collection-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.collection-form legend { margin-bottom: 8px; }
+.collection-form fieldset > div { display: flex; gap: 8px; }
+.collection-form fieldset button { position: relative; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--swatch); }
+.collection-form fieldset button.selected::after { content: ""; position: absolute; inset: -3px; border: 1px solid color-mix(in srgb, var(--swatch) 70%, white); border-radius: 50%; }
+.collection-form footer { display: flex; align-items: center; justify-content: flex-end; gap: 5px; padding-top: 2px; }
+.collection-form footer .ui-button { width: auto; }

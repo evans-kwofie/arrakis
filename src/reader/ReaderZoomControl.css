@@ -1,0 +1,34 @@
+.reader-zoom-control {
+  position: absolute;
+  z-index: 14;
+  right: clamp(44px, 5.3vw, 92px);
+  bottom: 48px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--panel-line);
+  border-radius: 999px;
+  color: var(--reader-ink);
+  background: color-mix(in srgb, var(--reader-paper) 88%, transparent);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--reader-ink) 12%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.reader-zoom-control button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--reader-ink) 68%, transparent);
+  background: transparent;
+  cursor: pointer;
+}
+
+.reader-zoom-control button:hover { color: var(--reader-ink); background: color-mix(in srgb, var(--reader-ink) 7%, transparent); }
+.reader-zoom-control button:disabled { opacity: .28; cursor: default; }
+.reader-zoom-control svg { width: 15px; height: 15px; }
+.reader-zoom-control .reader-zoom-value { width: 45px; border-radius: 999px; font-size: 9px; font-variant-numeric: tabular-nums; }

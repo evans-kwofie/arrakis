@@ -1,0 +1,35 @@
+.post-composer { position:relative;z-index:3;min-height:calc(100vh - 94px);margin-top:-141px;background:#1d1e1b }
+.post-composer-header { position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:70px;border-bottom:1px solid #30322c }
+.post-composer-header>div { display:grid;justify-items:center;gap:3px }
+.post-composer-header small,.post-sources header small { color:#6f726b;font-size:8px;font-weight:650;letter-spacing:.15em }
+.post-composer-header strong { color:#dcd8cf;font:400 18px/1.2 "Iowan Old Style",Georgia,serif }
+.post-composer-header>span { justify-self:end;color:#6f726b;font-size:9px }
+.post-composer-back { justify-self:start }
+.post-composer-layout { display:grid;grid-template-columns:280px minmax(0,1fr);min-height:calc(100vh - 220px) }
+.post-sources { display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;padding:24px 19px 20px 0;border-right:1px solid #30322c }
+.post-sources>header { display:flex;align-items:end;justify-content:space-between;padding:0 12px 17px 2px }
+.post-sources>header>div { display:grid;gap:5px }
+.post-sources header strong { color:#aaa8a0;font-size:10px;font-weight:500 }
+.post-source-list { overflow:auto;padding-right:9px }
+.post-source-list>button { display:grid;grid-template-columns:18px minmax(0,1fr);gap:9px;width:100%;padding:12px 9px;border:0;border-bottom:1px solid #2b2d28;color:#898c84;background:transparent;text-align:left;cursor:pointer }
+.post-source-list>button:hover { background:#21221e }
+.post-source-list>button>i { display:grid;place-items:center;width:15px;height:15px;margin-top:1px;border:1px solid #41433c;border-radius:4px;color:#20211d;background:transparent }
+.post-source-list>button.selected>i { border-color:#aaa28d;background:#aaa28d }
+.post-source-list>button>span { display:grid;gap:3px;min-width:0 }
+.post-source-list strong { overflow:hidden;color:#bcb9b1;font:400 11px/1.2 Georgia,serif;text-overflow:ellipsis;white-space:nowrap }
+.post-source-list small { overflow:hidden;color:#666961;font-size:8px;text-overflow:ellipsis;white-space:nowrap }
+.post-source-list p { display:-webkit-box;overflow:hidden;margin:5px 0 0;color:#81847c;font:10px/1.5 Inter,sans-serif;-webkit-box-orient:vertical;-webkit-line-clamp:3 }
+.post-rebuild-wrap { display:grid;gap:7px;margin:17px 9px 0 2px;text-align:center }
+.post-rebuild-wrap>small { color:#656860;font-size:8px;line-height:1.4 }
+.post-rebuild { width:100% }
+.post-editor { display:grid;place-items:start center;padding:34px clamp(24px,5vw,78px) 52px;overflow:auto;background:radial-gradient(circle at 50% 10%,#24251f 0,transparent 54%) }
+.post-editor-paper { display:grid;width:min(760px,100%);min-height:640px;padding:58px 62px 24px;border:1px solid #363831;border-radius:3px;color:#d7d3ca;background:#242520;box-shadow:0 28px 70px rgb(0 0 0/.24),inset 0 1px rgb(255 255 255/.018) }
+.post-editor-paper label { display:grid;gap:8px }.post-editor-paper label>span{color:#777a72;font-size:8px;font-weight:650;letter-spacing:.14em;text-transform:uppercase}
+.post-editor-paper input { width:100%;padding:0 0 20px;border:0;border-bottom:1px solid #3a3c35;outline:0;color:#e2ded5;background:transparent;font:400 34px/1.2 "Iowan Old Style",Georgia,serif }
+.post-editor-paper input::placeholder,.post-editor-paper textarea::placeholder{color:#62655e}
+.post-body-field { min-height:470px;margin-top:29px }
+.post-editor-paper textarea { width:100%;height:100%;min-height:450px;padding:7px 0;border:0;outline:0;resize:none;color:#c9c6bd;background:transparent;font:16px/1.75 "Iowan Old Style",Georgia,serif }
+.post-editor-paper footer { display:flex;align-items:center;justify-content:space-between;padding-top:16px;border-top:1px solid #3a3c35 }
+.post-editor-paper footer>span { display:flex;align-items:center;gap:6px;color:#777a72;font-size:9px }
+.post-editor-paper footer>div{display:flex;gap:6px}
+@media(max-width:1050px){.post-composer-layout{grid-template-columns:220px minmax(0,1fr)}.post-editor-paper{padding:44px 38px 22px}.post-editor{padding-right:28px;padding-left:28px}}

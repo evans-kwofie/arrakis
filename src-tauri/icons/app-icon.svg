@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="ground" x1="150" y1="80" x2="840" y2="940" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2B2C27"/>
+      <stop offset=".58" stop-color="#191A17"/>
+      <stop offset="1" stop-color="#10110F"/>
+    </linearGradient>
+    <linearGradient id="leftPage" x1="276" y1="286" x2="508" y2="742" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FAF6EC"/>
+      <stop offset="1" stop-color="#D9D0BF"/>
+    </linearGradient>
+    <linearGradient id="rightPage" x1="744" y1="286" x2="520" y2="742" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F1EBDD"/>
+      <stop offset="1" stop-color="#CFC4B2"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="512" y1="330" x2="512" y2="793" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B9825B"/>
+      <stop offset="1" stop-color="#83583D"/>
+    </linearGradient>
+    <filter id="bookShadow" x="170" y="210" width="684" height="660" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="28" stdDeviation="27" flood-color="#000" flood-opacity=".42"/>
+    </filter>
+  </defs>
+  <rect x="28" y="28" width="968" height="968" rx="218" fill="url(#ground)"/>
+  <rect x="43" y="43" width="938" height="938" rx="205" fill="none" stroke="#FFFFFF" stroke-opacity=".065" stroke-width="3"/>
+  <g filter="url(#bookShadow)">
+    <path d="M214 311c0-31 25-54 56-50 98 12 175 45 242 102v423c-72-51-151-80-247-88-29-2-51-26-51-55V311Z" fill="url(#leftPage)"/>
+    <path d="M810 311c0-31-25-54-56-50-98 12-175 45-242 102v423c72-51 151-80 247-88 29-2 51-26 51-55V311Z" fill="url(#rightPage)"/>
+    <path d="M512 363c-67-57-144-90-242-102-31-4-56 19-56 50v19c118 7 213 47 298 116V363Z" fill="#FFFFFF" fill-opacity=".28"/>
+    <path d="M512 363c67-57 144-90 242-102 31-4 56 19 56 50v19c-118 7-213 47-298 116V363Z" fill="#FFFFFF" fill-opacity=".17"/>
+    <path d="M500 361h24v426l-12 18-12-18V361Z" fill="url(#edge)"/>
+    <path d="M250 640c96 8 178 36 250 84" fill="none" stroke="#8C8170" stroke-opacity=".42" stroke-width="7" stroke-linecap="round"/>
+    <path d="M774 640c-96 8-178 36-250 84" fill="none" stroke="#817563" stroke-opacity=".38" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>

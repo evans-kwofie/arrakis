@@ -1,0 +1,45 @@
+.empty-collection-emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  margin-bottom: 4px;
+  color: #686a64;
+}
+
+.empty-collection-emblem::before {
+  content: "";
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  background: rgb(137 139 132 / 7%);
+  filter: blur(10px);
+}
+
+.empty-collection-emblem svg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.empty-collection-emblem path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.emblem-orbit { stroke-width: 1.15; opacity: .34; }
+.emblem-books { stroke-width: 2; opacity: .72; }
+.empty-collection-emblem circle {
+  fill: #777972;
+  stroke: #a2a39d;
+  stroke-width: 1;
+}
+
+.empty-collection { --empty-copy-gap: 14px; }
+.empty-collection h2 { margin-top: 14px; margin-bottom: var(--empty-copy-gap); }
+.empty-collection p { text-align: center; }
+.empty-collection > .ui-button { margin-top: var(--empty-copy-gap); }

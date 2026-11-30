@@ -1,0 +1,91 @@
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { SidebarSimpleIcon } from "@phosphor-icons/react/dist/icons/SidebarSimple";
+import { BookCollection, BookRecord } from "../types/book";
+import type { NewCollection } from "./CollectionCreator";
+import { CurrentlyReading } from "./CurrentlyReading";
+import { EmptyCollection, EmptyLibrary, LibraryLoading } from "./EmptyStates";
+import { Shelf } from "./Shelf";
+import { HighlightsPage } from "./HighlightsPage";
+import { ReadingCalendar } from "./ReadingCalendar";
+import { SettingsPage } from "./SettingsPage";
+import { useAppTheme } from "../theme/useAppTheme";
+import { activeFilterCount, EMPTY_LIBRARY_FILTERS, LibraryFilters, LibraryFilterState, matchesLibraryFilters } from "./LibraryFilters";
+import { Button } from "../ui/Button";
+import { LibrarySidebar } from "./LibrarySidebar";
+
+type Props = {
+  books: BookRecord[];
+  collections: BookCollection[];
+  loading: boolean;
+  importing: boolean;
+  error?: string;
+  fileInput: React.RefObject<HTMLInputElement | null>;
+  onFiles: (event: ChangeEvent<HTMLInputElement>) => void;
+  onImport: (collectionId?: string) => void;
+  onOpen: (book: BookRecord, location?: string) => void;
+  onRemove: (book: BookRecord) => void;
+  onCreateCollection: (input: NewCollection) => Promise<BookCollection>;
+  onToggleCollection: (collectionId: string, bookId: string) => Promise<void>;
+  onDeleteCollection: (id: string) => Promise<void>;
+};
+
+export type LibraryView = "library" | "reading" | "highlights" | "calendar" | "settings" | `collection:${string}`;
+
+export function Library({ books, collections, loading, importing, error, fileInput, onFiles, onImport, onOpen, onRemove, onCreateCollection, onToggleCollection, onDeleteCollection }: Props) {
+  const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState<LibraryFilterState>(EMPTY_LIBRARY_FILTERS);
+  const [view, setView] = useState<LibraryView>("library");
+  const [creatorOpen, setCreatorOpen] = useState(false);
+  const [deletingCollection, setDeletingCollection] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(false);
+  const [sidebarHovered, setSidebarHovered] = useState(false);
+  const sidebarHoverTimer = useRef<number | undefined>(undefined);
+  const { preference, resolved, setPreference } = useAppTheme();
+  const reading = books
+    .filter((book) => book.progress > 0 && book.progress < 1)
+    .sort((a, b) => (b.lastReadAt ?? b.importedAt) - (a.lastReadAt ?? a.importedAt));
+  const activeCollection = view.startsWith("collection:") ? collections.find((collection) => collection.id === view.slice(11)) : undefined;
+  const scopedBooks = view === "reading" ? reading : activeCollection ? books.filter((book) => activeCollection.bookIds.includes(book.id)) : books;
+  const filtered = useMemo(() => {
+    if (activeCollection) return scopedBooks;
+    const needle = query.trim().toLocaleLowerCase();
+    return scopedBooks.filter((book) => (!needle || `${book.title} ${book.author} ${book.publisher ?? ""} ${(book.subjects ?? []).join(" ")}`.toLocaleLowerCase().includes(needle)) && matchesLibraryFilters(book, filters));
+  }, [activeCollection, scopedBooks, query, filters]);
+  const sidebarOpen = sidebarPinned || sidebarHovered || creatorOpen;
+
+  useEffect(() => () => window.clearTimeout(sidebarHoverTimer.current), []);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && sidebarOpen && !creatorOpen) { setSidebarPinned(false); setSidebarHovered(false); }
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [creatorOpen, sidebarOpen]);
+
+  function setSidebarHover(hovered: boolean) {
+    window.clearTimeout(sidebarHoverTimer.current);
+    sidebarHoverTimer.current = window.setTimeout(() => setSidebarHovered(hovered), hovered ? 90 : 130);
+  }
+
+  async function removeActiveCollection() {
+    if (!activeCollection) return;
+    await onDeleteCollection(activeCollection.id);
+    setDeletingCollection(false);
+    setView("library");
+  }
+
+  const title = activeCollection?.name ?? (view === "reading" ? "Reading now" : view === "highlights" ? "Highlights" : view === "calendar" ? "Reading calendar" : view === "settings" ? "Settings" : "Library");
+  const eyebrow = activeCollection ? "COLLECTION" : view === "reading" ? "IN PROGRESS" : view === "highlights" ? "YOUR MARGINALIA" : view === "calendar" ? "YOUR READING RHYTHM" : view === "settings" ? "MAKE IT YOURS" : "YOUR BOOKS";
+
+  return <main className="library-app">
+    <input ref={fileInput} className="visually-hidden" type="file" accept=".epub,.mobi,.azw,.azw3,.pdf,application/epub+zip,application/x-mobipocket-ebook,application/pdf" multiple onChange={onFiles} />
+    <header className="app-titlebar"><span className="titlebar-start"><span className="wordmark">Arrakis</span><button className="sidebar-toggle" onClick={() => { setSidebarPinned((pinned) => !pinned); setSidebarHovered(false); }} aria-label={sidebarOpen ? "Collapse navigation" : "Expand navigation"} aria-expanded={sidebarOpen}><SidebarSimpleIcon size={18} weight={sidebarOpen ? "fill" : "light"} /></button></span><span className="titlebar-label">{title}</span><Button variant="ghost" size="small" className="titlebar-button" onClick={() => onImport()}>Import</Button></header>
+    <LibrarySidebar open={sidebarOpen} pinned={sidebarPinned} view={view} booksCount={books.length} readingCount={reading.length} collections={collections} creatorOpen={creatorOpen} onCreatorOpenChange={setCreatorOpen} onCreateCollection={onCreateCollection} onCreated={(collection) => setView(`collection:${collection.id}`)} onView={(next) => { setView(next); setDeletingCollection(false); }} onTogglePinned={() => { setSidebarPinned((pinned) => !pinned); setSidebarHovered(false); }} onHoverChange={setSidebarHover} />
+    <section className="library-main">
+      <header className="library-heading" style={{ "--collection-color": activeCollection?.color } as React.CSSProperties}><div className="library-heading-copy"><small>{activeCollection && <i />}{eyebrow}</small><h1>{title}</h1>{activeCollection?.description && <p>{activeCollection.description}</p>}</div>{view !== "highlights" && view !== "calendar" && view !== "settings" && <div className="library-actions">{activeCollection && (deletingCollection ? <div className="delete-collection-confirm"><span>Delete collection?</span><Button variant="ghost" size="small" onClick={() => setDeletingCollection(false)}>Cancel</Button><Button variant="danger" size="small" onClick={removeActiveCollection}>Delete</Button></div> : <Button variant="ghost" size="small" onClick={() => setDeletingCollection(true)}>Delete collection</Button>)}{!activeCollection && <><label className="search-field"><span>Search title, author, or subject</span><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search library" /></label><LibraryFilters books={books} value={filters} onChange={setFilters} /></>}<Button variant="primary" onClick={() => onImport(activeCollection?.id)} disabled={importing}>{importing ? "Importing…" : activeCollection ? "Import into collection" : "Import book"}</Button></div>}</header>
+      {error && <div className="error-banner" role="alert">{error}</div>}
+      {!loading && view === "library" && !query.trim() && reading.length > 0 && <CurrentlyReading books={reading.slice(0, 3)} onOpen={onOpen} />}
+      {view === "highlights" ? <HighlightsPage books={books} onOpen={(book, location) => onOpen(book, location)} /> : view === "calendar" ? <ReadingCalendar books={books} /> : view === "settings" ? <SettingsPage preference={preference} resolved={resolved} onChange={setPreference} /> : loading ? <LibraryLoading /> : filtered.length ? <Shelf books={filtered} collections={collections} onOpen={onOpen} onRemove={onRemove} onToggleCollection={onToggleCollection} /> : scopedBooks.length ? <div className="empty-search"><h2>No books found</h2><p>{activeFilterCount(filters) ? "Clear a filter or broaden your search." : "Try another title or author."}</p></div> : activeCollection ? <EmptyCollection onImport={() => onImport(activeCollection.id)} /> : view === "reading" ? <div className="empty-search"><h2>Nothing in progress</h2><p>Open a book and it will wait for you here.</p></div> : <EmptyLibrary onImport={() => onImport()} />}
+    </section>
+  </main>;
+}
