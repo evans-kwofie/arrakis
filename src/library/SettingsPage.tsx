@@ -1,7 +1,11 @@
 import { DesktopIcon } from "@phosphor-icons/react/dist/icons/Desktop";
 import { MoonStarsIcon } from "@phosphor-icons/react/dist/icons/MoonStars";
 import { SunIcon } from "@phosphor-icons/react/dist/icons/Sun";
+import { getVersion } from "@tauri-apps/api/app";
+import { isTauri } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
 import { ResolvedTheme, ThemePreference } from "../theme/useAppTheme";
+import { CHECK_FOR_UPDATES_EVENT } from "../updater/AppUpdater";
 import "./SettingsPage.css";
 
 const OPTIONS: Array<{ value: ThemePreference; title: string; description: string }> = [
@@ -13,6 +17,9 @@ const OPTIONS: Array<{ value: ThemePreference; title: string; description: strin
 type Props = { preference: ThemePreference; resolved: ResolvedTheme; onChange: (value: ThemePreference) => void };
 
 export function SettingsPage({ preference, resolved, onChange }: Props) {
+  const [version, setVersion] = useState("0.2.0");
+  useEffect(() => { if (isTauri()) void getVersion().then(setVersion); }, []);
+
   return <section className="settings-page">
     <header><small>APPEARANCE</small><h2>Choose how the library feels</h2><p>The reader keeps its own page colors. This setting controls the library, collections, calendar, highlights, and writing desk.</p></header>
     <div className="theme-choice-grid">{OPTIONS.map((option) => <button key={option.value} className={preference === option.value ? "selected" : ""} onClick={() => onChange(option.value)} aria-pressed={preference === option.value}>
@@ -21,6 +28,7 @@ export function SettingsPage({ preference, resolved, onChange }: Props) {
       <i aria-hidden="true" />
     </button>)}</div>
     <div className="settings-note"><strong>Saved on this device</strong><p>Your appearance preference is applied immediately and remains here the next time you open Arrakis.</p></div>
+    <section className="settings-updates"><div><small>SOFTWARE UPDATE</small><h2>Keep Arrakis current</h2><p>Arrakis checks quietly for new releases. You can also check whenever you like.</p></div><div><span>Version {version}</span><button onClick={() => window.dispatchEvent(new Event(CHECK_FOR_UPDATES_EVENT))}>Check for updates</button></div></section>
   </section>;
 }
 
