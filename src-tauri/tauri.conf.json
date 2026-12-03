@@ -39,7 +39,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/evans-kwofie/arrakis-releases/releases/latest/download/latest.json"
+        "https://github.com/evans-kwofie/arrakis/releases/latest/download/latest.json"
       ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA5NDQ5N0M1NkU4MzhBMjUKUldRbGlvTnV4WmRFQ1V3aVRBZno0bUdCT25PVVN5MXFqemRIR3FqMHJZbTFkRk5mWEJ2YVhLZVMK"
     }

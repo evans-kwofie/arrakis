@@ -7,7 +7,7 @@ on:
       - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: arrakis-release-${{ github.ref }}
@@ -61,12 +61,9 @@ jobs:
       - name: Build, sign, and publish
         uses: tauri-apps/tauri-action@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.ARRAKIS_RELEASE_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
-          owner: evans-kwofie
-          repo: arrakis-releases
-          releaseCommitish: main
           tagName: v__VERSION__
           releaseName: Arrakis v__VERSION__
           releaseBody: "A new Arrakis desktop release. Install it once, then future releases can be downloaded from inside the app."
