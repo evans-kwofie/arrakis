@@ -8,6 +8,7 @@ const PROGRESS_STORE = "progress";
 const COLLECTIONS_STORE = "collections";
 const DEFAULT_COLLECTION_COLOR = "#a8734c";
 const SUPPORTED_BOOK_EXTENSIONS = new Set(["epub", "mobi", "azw", "azw3", "pdf"]);
+type ProgressRecord = { id: string; lastLocation?: string; lastReadAt?: number; finishedAt?: number; progress: number };
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -42,7 +43,7 @@ export async function listBooks(): Promise<BookRecord[]> {
   let books = await requestResult(db.transaction(STORE).objectStore(STORE).getAll()) as BookRecord[];
   const progressRows = await requestResult(
     db.transaction(PROGRESS_STORE).objectStore(PROGRESS_STORE).getAll(),
-  ) as Array<{ id: string; lastLocation?: string; lastReadAt?: number; progress: number }>;
+  ) as ProgressRecord[];
   db.close();
   const progressById = new Map(progressRows.map((item) => [item.id, item]));
   books = books.map((book) => ({ ...book, ...progressById.get(book.id) }));
@@ -206,9 +207,20 @@ async function repairMissingMetadata(book: BookRecord): Promise<BookRecord> {
 
 export async function updateBookProgress(id: string, lastLocation: string, progress: number, lastReadAt = Date.now()) {
   const db = await openDatabase();
+  const store = db.transaction(PROGRESS_STORE).objectStore(PROGRESS_STORE);
+  const current = await requestResult(store.get(id)) as ProgressRecord | undefined;
   await requestResult(
     db.transaction(PROGRESS_STORE, "readwrite").objectStore(PROGRESS_STORE)
-      .put({ id, lastLocation, progress, lastReadAt }),
+      .put({ ...current, id, lastLocation, progress, lastReadAt }),
+  );
+  db.close();
+}
+
+export async function updateBookFinishedAt(id: string, finishedAt?: number) {
+  const db = await openDatabase();
+  const current = await requestResult(db.transaction(STORE).objectStore(STORE).get(id)) as BookRecord | undefined;
+  if (current) await requestResult(
+    db.transaction(STORE, "readwrite").objectStore(STORE).put({ ...current, finishedAt }),
   );
   db.close();
 }

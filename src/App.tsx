@@ -1,6 +1,6 @@
 import { ChangeEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
 import "./App.css";
-import { createCollection, deleteCollection, importBook, listBooks, listCollections, saveCollection, updateBookProgress } from "./data/library";
+import { createCollection, deleteCollection, importBook, listBooks, listCollections, saveCollection, updateBookFinishedAt, updateBookProgress } from "./data/library";
 import { BookCollection, BookRecord } from "./types/book";
 import { FoliateReader } from "./reader/FoliateReader";
 import { Library } from "./library/Library";
@@ -105,6 +105,14 @@ function App() {
     setBooks((current) => current.map((book) => book.id === id ? { ...book, lastLocation: location, progress, lastReadAt } : book));
   }
 
+  async function handleFinished(id: string, finishedAt?: number) {
+    await updateBookFinishedAt(id, finishedAt);
+    setBooks((current) => current.map((book) => book.id === id ? { ...book, finishedAt } : book));
+    setScreen((current) => current.name === "reader" && current.book.id === id
+      ? { ...current, book: { ...current.book, finishedAt } }
+      : current);
+  }
+
   async function closeReader() {
     setScreen({ name: "library" });
     try {
@@ -131,8 +139,8 @@ function App() {
   }} />;
 
   if (screen.name === "reader") {
-    if (screen.book.format === "PDF") return <Suspense fallback={<main className="reader-loading-shell">Opening PDF…</main>}><PdfReader book={screen.book} initialRadioOpen={screen.openRadio} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></Suspense>;
-    return <FoliateReader book={screen.book} collections={collections} initialRadioOpen={screen.openRadio} onToggleCollection={handleToggleCollection} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} />;
+    if (screen.book.format === "PDF") return <Suspense fallback={<main className="reader-loading-shell">Opening PDF…</main>}><PdfReader book={screen.book} initialRadioOpen={screen.openRadio} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></Suspense>;
+    return <FoliateReader book={screen.book} collections={collections} initialRadioOpen={screen.openRadio} onToggleCollection={handleToggleCollection} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} />;
   }
 
   return <Library books={books} collections={collections} loading={loading} importing={importing} error={error} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={openBook} onCreateCollection={handleCreateCollection} onDeleteCollection={handleDeleteCollection} />;

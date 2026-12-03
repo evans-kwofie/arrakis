@@ -40,7 +40,7 @@ export function Library({ books, collections, loading, importing, error, fileInp
   const sidebarHoverTimer = useRef<number | undefined>(undefined);
   const { preference, resolved, setPreference } = useAppTheme();
   const reading = books
-    .filter((book) => book.progress > 0 && book.progress < 1)
+    .filter((book) => !book.finishedAt && book.progress > 0 && book.progress < 1)
     .sort((a, b) => (b.lastReadAt ?? b.importedAt) - (a.lastReadAt ?? a.importedAt));
   const activeCollection = view.startsWith("collection:") ? collections.find((collection) => collection.id === view.slice(11)) : undefined;
   const scopedBooks = view === "reading" ? reading : activeCollection ? books.filter((book) => activeCollection.bookIds.includes(book.id)) : books;

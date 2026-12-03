@@ -14,7 +14,7 @@ export function activeFilterCount(filters: LibraryFilterState) {
 
 export function matchesLibraryFilters(book: BookRecord, filters: LibraryFilterState) {
   const match = <T,>(selected: T[], values: T[]) => !selected.length || selected.some((value) => values.includes(value));
-  const status: ReadingStatus = book.progress <= 0 ? "Unread" : book.progress >= .995 ? "Finished" : "Reading";
+  const status: ReadingStatus = book.finishedAt ? "Finished" : book.progress <= 0 ? "Unread" : "Reading";
   return match(filters.authors, metadataValues(book.authors?.length ? book.authors : [book.author]))
     && match(filters.publishers, book.publisher ? [book.publisher] : [])
     && match(filters.subjects, metadataValues(book.subjects ?? []))
@@ -37,7 +37,7 @@ export function LibraryFilters({ books, value, onChange }: Props) {
     languages: countValues(books.flatMap((book) => metadataValues(book.languages ?? []))),
     formats: countValues(books.map((book) => book.format)),
     years: countValues(books.flatMap((book) => book.publishedYear ? [book.publishedYear] : [])).sort((a, b) => Number(b.value) - Number(a.value)),
-    statuses: (["Unread", "Reading", "Finished"] as ReadingStatus[]).map((status) => ({ value: status, count: books.filter((book) => (book.progress <= 0 ? "Unread" : book.progress >= .995 ? "Finished" : "Reading") === status).length })).filter((item) => item.count),
+    statuses: (["Unread", "Reading", "Finished"] as ReadingStatus[]).map((status) => ({ value: status, count: books.filter((book) => (book.finishedAt ? "Finished" : book.progress <= 0 ? "Unread" : "Reading") === status).length })).filter((item) => item.count),
   }), [books]);
 
   useEffect(() => {

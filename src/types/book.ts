@@ -19,6 +19,7 @@ export type BookRecord = {
   importedAt: number;
   lastLocation?: string;
   lastReadAt?: number;
+  finishedAt?: number;
   progress: number;
 };
 
@@ -88,6 +89,8 @@ export type FoliateViewElement = HTMLElement & {
   addAnnotation: (annotation: { value: string; [key: string]: unknown }) => Promise<unknown>;
   deleteAnnotation: (annotation: { value: string; [key: string]: unknown }) => Promise<unknown>;
   showAnnotation: (annotation: { value: string; [key: string]: unknown }) => Promise<void>;
+  search: (options: { query: string; index?: number; matchCase?: boolean; matchDiacritics?: boolean; matchWholeWords?: boolean }) => AsyncIterable<unknown>;
+  clearSearch: () => void;
   deselect: () => void;
   close: () => void;
 };

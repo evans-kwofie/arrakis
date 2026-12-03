@@ -11,9 +11,10 @@ type ShelfProps = {
 type ShelfEntry = {
   book: BookRecord;
   index: number;
-  slotWidth: number;
   section?: Pick<BookCollection, "name" | "color">;
 };
+
+const BOOKS_PER_ROW = 8;
 
 function arrangeBooks(books: BookRecord[], collections: BookCollection[]) {
   const assigned = new Set<string>();
@@ -29,9 +30,7 @@ function arrangeBooks(books: BookRecord[], collections: BookCollection[]) {
 
   let index = 0;
   return groups.flatMap((group) => group.books.map((book, groupIndex) => {
-    const hash = [...book.title].reduce((sum, character) => sum + character.charCodeAt(0), 0);
-    const closesCluster = groupIndex === group.books.length - 1 || (groupIndex + 1) % 4 === 0;
-    const entry = { book, index, slotWidth: 144 + hash % 13 + (closesCluster ? 28 : 0), section: groupIndex === 0 ? group.section : undefined };
+    const entry = { book, index, section: groupIndex === 0 ? group.section : undefined };
     index += 1;
     return entry;
   }));
@@ -46,7 +45,8 @@ export function Shelf({ books, collections, onOpen }: ShelfProps) {
     if (!bookcase) return;
     let frame = 0;
     const observer = new ResizeObserver(([entry]) => {
-      const next = Math.max(150, entry.contentRect.width - 72);
+      // Match the shelf's 16px side insets and leave room for the bookend.
+      const next = Math.max(150, entry.contentRect.width - 48);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => setUsableWidth((current) => current === next ? current : next));
     });
@@ -56,23 +56,14 @@ export function Shelf({ books, collections, onOpen }: ShelfProps) {
 
   const entries = useMemo(() => arrangeBooks(books, collections), [books, collections]);
   const rows = useMemo(() => {
-    const packed = entries.reduce<ShelfEntry[][]>((result, entry) => {
-      const row = result[result.length - 1];
-      const used = row?.reduce((total, item) => total + item.slotWidth, 0) ?? 0;
-      if (!row || used + entry.slotWidth > usableWidth) result.push([entry]);
-      else row.push(entry);
-      return result;
-    }, []);
-    const last = packed[packed.length - 1];
-    const previous = packed[packed.length - 2];
-    while (last?.length < 2 && previous?.length > 3) {
-      const moved = previous.pop();
-      if (moved) last.unshift(moved);
-    }
-    return packed;
-  }, [entries, usableWidth]);
+    const grouped: ShelfEntry[][] = [];
+    for (let index = 0; index < entries.length; index += BOOKS_PER_ROW) grouped.push(entries.slice(index, index + BOOKS_PER_ROW));
+    return grouped;
+  }, [entries]);
 
-  return <div className="shelf-room"><div className="bookcase" ref={caseRef}><div className="bookcase-crown" /><div className="bookcase-body">{rows.map((row, rowIndex) => <div className="bookcase-row" key={rowIndex}><div className="shelf-books">{row.map((entry, bookIndex) => <div className="shelf-position" key={entry.book.id} style={{ "--slot-width": `${entry.slotWidth}px` } as React.CSSProperties}>{entry.section && <span className="shelf-section-tag" style={{ "--section-color": entry.section.color } as React.CSSProperties}><i />{entry.section.name}</span>}<ShelfBook book={entry.book} onOpen={() => onOpen(entry.book)} />{bookIndex < row.length - 1 && <span className="book-marker" aria-hidden="true"><b>{String(entry.index + 1).padStart(2, "0")}</b></span>}</div>)}<span className="bookend" aria-hidden="true" /></div><div className="shelf-board" /></div>)}</div><div className="bookcase-base" /></div></div>;
+  const slotWidth = usableWidth / BOOKS_PER_ROW;
+
+  return <div className="shelf-room"><div className="bookcase" ref={caseRef}><div className="bookcase-crown" /><div className="bookcase-body">{rows.map((row, rowIndex) => <div className="bookcase-row" key={rowIndex}><div className="shelf-books">{row.map((entry, bookIndex) => <div className="shelf-position" key={entry.book.id} style={{ "--slot-width": `${slotWidth}px` } as React.CSSProperties}>{entry.section && <span className="shelf-section-tag" style={{ "--section-color": entry.section.color } as React.CSSProperties}><i />{entry.section.name}</span>}<ShelfBook book={entry.book} onOpen={() => onOpen(entry.book)} />{bookIndex < row.length - 1 && <span className="book-marker" aria-hidden="true"><b>{String(entry.index + 1).padStart(2, "0")}</b></span>}</div>)}<span className="bookend" aria-hidden="true" /></div><div className="shelf-board" /></div>)}</div><div className="bookcase-base" /></div></div>;
 }
 
 type ShelfBookProps = {

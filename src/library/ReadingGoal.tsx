@@ -8,7 +8,7 @@ export function ReadingGoal({ books }: { books: BookRecord[] }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(target || 24);
   const popover = useRef<HTMLFormElement>(null);
-  const completed = books.filter((book) => book.progress >= .98 && new Date(book.lastReadAt ?? book.importedAt).getFullYear() === year).length;
+  const completed = books.filter((book) => book.finishedAt && new Date(book.finishedAt).getFullYear() === year).length;
   const percentage = target ? Math.min(100, completed / target * 100) : 0;
 
   useEffect(() => {
