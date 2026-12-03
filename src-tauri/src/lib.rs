@@ -3,7 +3,9 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init());
 
     // YouTube requires desktop embeds to identify themselves with an HTTP(S)
     // Referer. Packaged Tauri apps normally use `tauri://localhost`, which

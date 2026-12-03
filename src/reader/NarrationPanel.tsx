@@ -3,6 +3,7 @@ import { PlayIcon } from "@phosphor-icons/react/dist/icons/Play";
 import { SpeakerHighIcon } from "@phosphor-icons/react/dist/icons/SpeakerHigh";
 import { StopIcon } from "@phosphor-icons/react/dist/icons/Stop";
 import { NarrationStatus } from "./useSystemNarration";
+import { Select } from "../ui/Select";
 import "./NarrationPanel.css";
 
 type Props = {
@@ -36,7 +37,7 @@ export function NarrationPanel({ open, supported, voices, voiceURI, rate, status
         <button className="narration-play" onClick={status === "playing" ? onPause : onPlay}>{status === "playing" ? <PauseIcon size={16} weight="fill" /> : <PlayIcon size={16} weight="fill" />}<span>{status === "playing" ? "Pause" : status === "paused" ? "Resume" : "Read aloud"}</span></button>
         <button className="narration-stop" onClick={onStop} disabled={status === "idle"} aria-label="Stop narration"><StopIcon size={13} weight="fill" /></button>
       </section>
-      <section><small>VOICE</small><select value={voiceURI} onChange={(event) => onVoice(event.target.value)}>{voices.map((voice) => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}{voice.localService ? " · On device" : ""}</option>)}</select></section>
+      <section><small>VOICE</small><Select className="reader-select" ariaLabel="Narration voice" value={voiceURI} options={voices.map((voice) => ({ value: voice.voiceURI, label: `${voice.name} · ${voice.lang}${voice.localService ? " · On device" : ""}` }))} onChange={onVoice} /></section>
       <section><small>PACE</small><div className="narration-rates">{RATES.map((value) => <button key={value} className={rate === value ? "selected" : ""} onClick={() => onRate(value)}>{value === 1 ? "1×" : `${value}×`}</button>)}</div></section>
       <p className="narration-note">Uses voices installed on this computer. Voice and pace changes resume from the current passage. The book’s text remains on your device.</p>
     </>}

@@ -8,6 +8,7 @@ import { BookRecord } from "../types/book";
 import "./HighlightsPage.css";
 import { PostComposer } from "./PostComposer";
 import { Button } from "../ui/Button";
+import { Select } from "../ui/Select";
 
 type KindFilter = "all" | ReaderMark["kind"];
 type LibraryAnnotation = ReaderMark & { book: BookRecord };
@@ -40,7 +41,7 @@ export function HighlightsPage({ books, onOpen }: { books: BookRecord[]; onOpen:
     <div className="annotation-overview"><div><strong>{annotations.length}</strong><span>saved passages</span></div><i /><div><strong>{highlightedBooks.length}</strong><span>{highlightedBooks.length === 1 ? "book" : "books"}</span></div><div className="annotation-writing-invite"><p>Your marginalia, gathered in one place. Every passage remains connected to its source.</p><Button variant="secondary" onClick={() => setComposing(true)}><ArticleIcon size={14} weight="light" /> Shape into a post</Button></div></div>
     <div className="annotation-toolbar">
       <div className="annotation-kinds" aria-label="Annotation type"><button className={kind === "all" ? "selected" : ""} onClick={() => setKind("all")}>All <b>{annotations.length}</b></button><button className={kind === "highlight" ? "selected" : ""} onClick={() => setKind("highlight")}>Highlights <b>{highlightCount}</b></button><button className={kind === "note" ? "selected" : ""} onClick={() => setKind("note")}>Notes <b>{noteCount}</b></button></div>
-      <div className="annotation-filters"><label><span>Search annotations</span><input placeholder=" " value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search annotations" /></label><select value={bookId} onChange={(event) => setBookId(event.target.value)} aria-label="Filter by book"><option value="all">All books</option>{highlightedBooks.map((book) => <option key={book.id} value={book.id}>{book.title}</option>)}</select></div>
+      <div className="annotation-filters"><label><span>Search annotations</span><input placeholder=" " value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search annotations" /></label><Select ariaLabel="Filter annotations by book" value={bookId} options={[{ value: "all", label: "All books" }, ...highlightedBooks.map((book) => ({ value: book.id, label: book.title }))]} onChange={setBookId} /></div>
     </div>
     {filtered.length ? <div className="annotation-ledger">{filtered.map((mark, index) => <AnnotationEntry key={`${mark.book.id}-${mark.id}`} index={index + 1} mark={mark} onOpen={() => onOpen(mark.book, mark.value)} onUpdateNote={(note) => { updateBookAnnotation(mark.book.id, mark.id, { note }); setAnnotationRevision((revision) => revision + 1); }} />)}</div> : <div className="annotations-empty-filter"><QuotesIcon size={24} weight="light" /><strong>No matching passages</strong><span>Try another search or filter.</span></div>}
   </section>;

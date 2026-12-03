@@ -16,6 +16,7 @@
 .annotation-kinds button.selected { color:#e0ddd5;background:#2e302a;box-shadow:0 1px 4px rgb(0 0 0/.18) }
 .annotation-kinds button.selected b { color:#aaaca3 }
 .annotation-filters { display:flex;gap:8px }
+.annotation-filters>.ui-select { width:200px;font-size:11px }
 .annotation-filters label { position:relative;width:240px;height:38px;border:1px solid #363832;border-radius:7px;color:#777a73;background:#20211d;font-size:11px }
 .annotation-filters label span { position:absolute;top:12px;left:12px;pointer-events:none }
 .annotation-filters label:focus-within span,.annotation-filters label:has(input:not(:placeholder-shown)) span { opacity:0 }

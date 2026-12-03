@@ -6,14 +6,14 @@ import { ReadingRadio } from "./ReadingRadio";
 import { PageTurnSoundPlayer } from "./pageTurnSound";
 import "./PdfReader.css";
 
-type Props = { book: BookRecord; onClose: () => void; onProgress: (location: string, progress: number) => void };
+type Props = { book: BookRecord; initialRadioOpen?: boolean; onClose: () => void; onProgress: (location: string, progress: number) => void };
 
 function savedPage(location?: string) {
   const page = Number(location?.match(/^pdf:(\d+)$/)?.[1]);
   return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
-export function PdfReader({ book, onClose, onProgress }: Props) {
+export function PdfReader({ book, initialRadioOpen = false, onClose, onProgress }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const loadedPdf = useRef<LoadedPdf | undefined>(undefined);
@@ -25,7 +25,7 @@ export function PdfReader({ book, onClose, onProgress }: Props) {
   const [viewportVersion, setViewportVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
-  const [radioOpen, setRadioOpen] = useState(false);
+  const [radioOpen, setRadioOpen] = useState(initialRadioOpen);
 
   useEffect(() => {
     let cancelled = false;

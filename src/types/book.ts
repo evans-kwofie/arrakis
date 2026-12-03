@@ -66,7 +66,13 @@ export type FoliateTTS = {
 
 export type FoliateViewElement = HTMLElement & {
   book?: FoliateBook;
-  renderer?: HTMLElement & { setStyles?: (styles: string) => void; atStart?: boolean; atEnd?: boolean };
+  isFixedLayout?: boolean;
+  renderer?: HTMLElement & {
+    setStyles?: (styles: string) => void;
+    goTo?: (target: { index: number; anchor?: number | (() => number) }) => Promise<void>;
+    atStart?: boolean;
+    atEnd?: boolean;
+  };
   open: (file: File | Blob | string) => Promise<void>;
   init: (options: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>;
   goTo: (target: string | number) => Promise<void>;

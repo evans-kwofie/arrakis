@@ -33,5 +33,17 @@
 
 
 IDEAS FOR LATER
-
 - [x] Ambient reading sound - Reading Radio streams visible YouTube embeds inside EPUB, MOBI, and PDF readers, offers curated stations plus pasted video or playlist links, stops when hidden, and handles offline state without downloading media.
+
+
+
+## The Reading Calendar
+
+The goal of the reading calendar is two-fold: to be able to manually plan my reading across days, weeks and months and also track the unplanned reading that i will inevitably do. It is there to bring some form of organisation to my reading and help me track what i am reading and what is left to read or unread or what books call out to me unbidden. I believe that at the summit of this organisation is my reading goal...how many books do i want to read for the coming year? Once that is set all reading activity can go toward that overarching goal. 
+
+The presentation of the events themselves on the calendar is not the best - visually extremely lacking, i should see the book title and author - truncated maybe but on hover what could we do? show more info? 
+
+
+What more can we do? 
+
+Which schedule readings did i miss? did i miss them because i forgot or because i got a notification and turned it off or ignored it? 

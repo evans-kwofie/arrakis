@@ -1,13 +1,19 @@
 import { ChangeEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
 import "./App.css";
-import { createCollection, deleteCollection, importBook, listBooks, listCollections, removeBook, saveCollection, updateBookProgress } from "./data/library";
+import { createCollection, deleteCollection, importBook, listBooks, listCollections, saveCollection, updateBookProgress } from "./data/library";
 import { BookCollection, BookRecord } from "./types/book";
 import { FoliateReader } from "./reader/FoliateReader";
 import { Library } from "./library/Library";
 import { NewCollection } from "./library/CollectionCreator";
 import { recordReadingActivity } from "./data/readingActivity";
+import { checkReadingReminders } from "./data/readingReminders";
+import { needsBookOpening, saveBookOpening } from "./data/bookOpening";
+import { BookOpening } from "./reader/BookOpening";
 
-type Screen = { name: "library" } | { name: "reader"; book: BookRecord };
+type Screen =
+  | { name: "library" }
+  | { name: "opening"; book: BookRecord }
+  | { name: "reader"; book: BookRecord; openRadio?: boolean };
 
 const PdfReader = lazy(() => import("./reader/PdfReader").then((module) => ({ default: module.PdfReader })));
 
@@ -27,6 +33,20 @@ function App() {
       .catch(() => setError("Your library could not be opened."))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!books.length) return;
+    const check = () => void checkReadingReminders(books).catch(console.error);
+    check();
+    const timer = window.setInterval(check, 30_000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [books]);
 
   async function handleFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -54,12 +74,6 @@ function App() {
     } finally {
       setImporting(false);
     }
-  }
-
-  async function handleRemove(book: BookRecord) {
-    await removeBook(book.id);
-    setBooks((current) => current.filter((item) => item.id !== book.id));
-    setCollections((current) => current.map((collection) => ({ ...collection, bookIds: collection.bookIds.filter((id) => id !== book.id) })));
   }
 
   async function handleCreateCollection(input: NewCollection) {
@@ -106,12 +120,22 @@ function App() {
     fileInput.current?.click();
   }
 
-  if (screen.name === "reader") {
-    if (screen.book.format === "PDF") return <Suspense fallback={<main className="reader-loading-shell">Opening PDF…</main>}><PdfReader book={screen.book} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></Suspense>;
-    return <FoliateReader book={screen.book} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} />;
+  function openBook(book: BookRecord, location?: string) {
+    const requestedBook = location ? { ...book, lastLocation: location } : book;
+    setScreen(needsBookOpening(book, location) ? { name: "opening", book } : { name: "reader", book: requestedBook });
   }
 
-  return <Library books={books} collections={collections} loading={loading} importing={importing} error={error} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={(book, location) => setScreen({ name: "reader", book: location ? { ...book, lastLocation: location } : book })} onRemove={handleRemove} onCreateCollection={handleCreateCollection} onToggleCollection={handleToggleCollection} onDeleteCollection={handleDeleteCollection} />;
+  if (screen.name === "opening") return <BookOpening book={screen.book} onBack={() => setScreen({ name: "library" })} onBegin={({ genre, intention, pace, atmosphere }) => {
+    saveBookOpening({ bookId: screen.book.id, genre, intention, pace, atmosphere });
+    setScreen({ name: "reader", book: screen.book, openRadio: atmosphere === "radio" });
+  }} />;
+
+  if (screen.name === "reader") {
+    if (screen.book.format === "PDF") return <Suspense fallback={<main className="reader-loading-shell">Opening PDF…</main>}><PdfReader book={screen.book} initialRadioOpen={screen.openRadio} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></Suspense>;
+    return <FoliateReader book={screen.book} collections={collections} initialRadioOpen={screen.openRadio} onToggleCollection={handleToggleCollection} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} />;
+  }
+
+  return <Library books={books} collections={collections} loading={loading} importing={importing} error={error} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={openBook} onCreateCollection={handleCreateCollection} onDeleteCollection={handleDeleteCollection} />;
 }
 
 export default App;
