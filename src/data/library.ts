@@ -225,6 +225,21 @@ export async function updateBookFinishedAt(id: string, finishedAt?: number) {
   db.close();
 }
 
+export async function updateBookReview(id: string, rating?: number, review?: string) {
+  const db = await openDatabase();
+  const current = await requestResult(db.transaction(STORE).objectStore(STORE).get(id)) as BookRecord | undefined;
+  const normalizedReview = review?.trim() || undefined;
+  const updated = current ? {
+    ...current,
+    rating,
+    review: normalizedReview,
+    reviewedAt: rating || normalizedReview ? Date.now() : undefined,
+  } : undefined;
+  if (updated) await requestResult(db.transaction(STORE, "readwrite").objectStore(STORE).put(updated));
+  db.close();
+  return updated;
+}
+
 export async function listCollections(): Promise<BookCollection[]> {
   const db = await openDatabase();
   const collections = await requestResult(

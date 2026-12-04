@@ -1,0 +1,40 @@
+/* Long metadata should wrap gracefully; compact views may shorten visually, never destructively. */
+.reading-card-copy h3 {
+  display: -webkit-box;
+  min-height: 2.2em;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.reader-hud .reader-location small,
+.reader-hud .reader-location strong,
+.pdf-reader-hud .pdf-reader-location small {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.3;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.pdf-reader-hud .pdf-book-popover > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.book-opening .book-opening-credit strong {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.25;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.book-cover strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}

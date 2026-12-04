@@ -1,0 +1,17 @@
+/* Vocabulary is reading material, not metadata: keep it comfortably legible. */
+.words-tabs button { font-size: 13px; }
+.words-tabs span { font-size: 11px; }
+.words-page > header input { font-size: 13px; }
+.word-index { font-size: 12px; }
+.word-body h2 { font-size: 31px; }
+.word-body header span,
+.word-body time { font-size: 12px; }
+.word-body > small { font-size: 10px; }
+.word-body > p { max-width: 820px; font-size: 17px; line-height: 1.58; }
+.word-note { max-width: 800px; font-size: 13px; }
+.word-add-note { font-size: 12px; }
+.word-note-editor textarea { font-size: 13px; }
+.word-note-editor button,
+.word-body footer button,
+.word-body footer > span { font-size: 11px; }
+.words-empty p { font-size: 13px; }

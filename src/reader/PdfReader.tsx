@@ -8,14 +8,14 @@ import { FinishedBookAction } from "./FinishedBookAction";
 import { BookSearchPanel, BookSearchResult } from "./BookSearchPanel";
 import "./PdfReader.css";
 
-type Props = { book: BookRecord; initialRadioOpen?: boolean; onFinished: (finishedAt?: number) => Promise<void>; onClose: () => void; onProgress: (location: string, progress: number) => void };
+type Props = { book: BookRecord; initialRadioOpen?: boolean; onFinished: (finishedAt?: number) => Promise<void>; onReview: () => void; onClose: () => void; onProgress: (location: string, progress: number) => void };
 
 function savedPage(location?: string) {
   const page = Number(location?.match(/^pdf:(\d+)$/)?.[1]);
   return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
-export function PdfReader({ book, initialRadioOpen = false, onFinished, onClose, onProgress }: Props) {
+export function PdfReader({ book, initialRadioOpen = false, onFinished, onReview, onClose, onProgress }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLElement>(null);
@@ -220,8 +220,8 @@ export function PdfReader({ book, initialRadioOpen = false, onFinished, onClose,
   return <main className="pdf-reader">
     <header className="pdf-reader-hud">
       <button className="pdf-reader-exit" onClick={onClose}><span>←</span> Library</button>
-      <div className="pdf-reader-location"><small>{book.title}</small><strong>{pages ? `Page ${page} of ${pages}` : "Opening PDF"}</strong></div>
-      <nav ref={actions} aria-label="PDF view controls"><button className={`pdf-reader-book ${actionsOpen ? "active" : ""}`} onClick={() => { setActionsOpen((open) => !open); setRadioOpen(false); }} aria-expanded={actionsOpen}>Book</button><button className={`pdf-reader-ambience ${radioOpen ? "active" : ""}`} onClick={() => { setRadioOpen((open) => !open); setActionsOpen(false); }}>Radio</button><button onClick={() => setZoom((value) => Math.max(.65, value - .1))} aria-label="Zoom out">−</button><button className="pdf-reader-fit" onClick={() => setZoom(1)}>Fit</button><button onClick={() => setZoom((value) => Math.min(2.2, value + .1))} aria-label="Zoom in">+</button>{actionsOpen && <aside className="pdf-book-popover"><small>LIBRARY</small><strong>{book.title}</strong><FinishedBookAction finishedAt={book.finishedAt} onChange={onFinished} /></aside>}</nav>
+      <div className="pdf-reader-location"><small title={book.title}>{book.title}</small><strong>{pages ? `Page ${page} of ${pages}` : "Opening PDF"}</strong></div>
+      <nav ref={actions} aria-label="PDF view controls"><button className={`pdf-reader-book ${actionsOpen ? "active" : ""}`} onClick={() => { setActionsOpen((open) => !open); setRadioOpen(false); }} aria-expanded={actionsOpen}>Book</button><button className={`pdf-reader-ambience ${radioOpen ? "active" : ""}`} onClick={() => { setRadioOpen((open) => !open); setActionsOpen(false); }}>Radio</button><button onClick={() => setZoom((value) => Math.max(.65, value - .1))} aria-label="Zoom out">−</button><button className="pdf-reader-fit" onClick={() => setZoom(1)}>Fit</button><button onClick={() => setZoom((value) => Math.min(2.2, value + .1))} aria-label="Zoom in">+</button>{actionsOpen && <aside className="pdf-book-popover"><small>LIBRARY</small><strong title={book.title}>{book.title}</strong><FinishedBookAction finishedAt={book.finishedAt} rating={book.rating} onChange={onFinished} onReview={onReview} /></aside>}</nav>
     </header>
     <div ref={stage} className="pdf-reader-stage">
       <canvas ref={canvas} className={loading ? "loading" : ""} aria-label={`${book.title}, page ${page}`} />

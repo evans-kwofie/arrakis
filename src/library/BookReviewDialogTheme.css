@@ -1,0 +1,23 @@
+.review-dialog-shell .review-dialog {
+  color: var(--ui-text);
+  border-color: var(--ui-line);
+  background: var(--ui-surface);
+  box-shadow: 0 30px 90px var(--ui-shadow);
+}
+.review-dialog-shell .review-dialog header small,
+.review-dialog-shell .review-dialog header p,
+.review-dialog-shell .review-dialog label span,
+.review-dialog-shell .review-later { color: var(--ui-muted); }
+.review-dialog-shell .review-dialog header p strong { color: var(--ui-text); }
+.review-dialog-shell .review-stars button { color: var(--ui-line-strong); }
+.review-dialog-shell .review-stars button.selected { color: #b77b46; }
+.review-dialog-shell .review-dialog textarea {
+  color: var(--ui-text);
+  border-color: var(--ui-line-strong);
+  background: var(--ui-surface-raised);
+}
+.review-dialog-shell .review-save {
+  color: var(--button-primary-text);
+  border-color: var(--button-primary-bg);
+  background: var(--button-primary-bg);
+}

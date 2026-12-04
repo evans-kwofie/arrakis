@@ -1,3 +1,5 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+
 export type DictionaryDefinition = {
   definition: string;
   example?: string;
@@ -13,6 +15,7 @@ export type DictionaryEntry = {
   word: string;
   phonetic?: string;
   audio?: string;
+  source: "system" | "online";
   meanings: DictionaryMeaning[];
 };
 
@@ -40,6 +43,26 @@ export async function lookupWord(word: string, signal?: AbortSignal): Promise<Di
   const saved = cache.get(key);
   if (saved) return saved;
 
+  if (isTauri()) {
+    try {
+      const definition = await invoke<string | null>("lookup_system_dictionary", { word });
+      if (definition?.trim()) {
+        const entry: DictionaryEntry = {
+          word,
+          source: "system",
+          meanings: [{
+            partOfSpeech: "Dictionary",
+            definitions: [{ definition: definition.trim(), synonyms: [] }],
+          }],
+        };
+        cache.set(key, entry);
+        return entry;
+      }
+    } catch (cause) {
+      console.warn("System dictionary lookup was unavailable", cause);
+    }
+  }
+
   const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, { signal });
   if (response.status === 404) throw new Error("not-found");
   if (!response.ok) throw new Error("unavailable");
@@ -59,7 +82,7 @@ export async function lookupWord(word: string, signal?: AbortSignal): Promise<Di
   })).filter((meaning) => meaning.definitions.length).slice(0, 4);
   if (!meanings.length) throw new Error("not-found");
 
-  const entry = { word: source.word ?? word, phonetic, audio, meanings };
+  const entry: DictionaryEntry = { word: source.word ?? word, phonetic, audio, source: "online", meanings };
   cache.set(key, entry);
   return entry;
 }

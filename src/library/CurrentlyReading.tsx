@@ -15,6 +15,6 @@ function ReadingCard({ book, onOpen }: { book: BookRecord; onOpen: () => void })
     <button className="reading-cover" onClick={onOpen} aria-label={`Continue reading ${book.title}`}>
       {coverUrl ? <img src={coverUrl} alt="" /> : <><small>{book.author}</small><strong>{book.title}</strong></>}
     </button>
-    <div className="reading-card-copy"><div><small>{book.format} · {percent}% READ</small><h3>{book.title}</h3><p>{book.author}</p></div><div className="reading-card-progress" aria-label={`${percent}% read`}><i style={{ width: `${percent}%` }} /></div><button onClick={onOpen}>Continue <span>→</span></button></div>
+    <div className="reading-card-copy"><div><small>{book.format} · {percent}% READ</small><h3 title={book.title}>{book.title}</h3><p>{book.author}</p></div><div className="reading-card-progress" aria-label={`${percent}% read`}><i style={{ width: `${percent}%` }} /></div><button onClick={onOpen}>Continue <span>→</span></button></div>
   </article>;
 }

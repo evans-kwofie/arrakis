@@ -20,6 +20,9 @@ export type BookRecord = {
   lastLocation?: string;
   lastReadAt?: number;
   finishedAt?: number;
+  rating?: number;
+  review?: string;
+  reviewedAt?: number;
   progress: number;
 };
 

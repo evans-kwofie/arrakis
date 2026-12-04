@@ -51,7 +51,7 @@ export function BookOpening({ book, onBack, onBegin }: Props) {
       <section className="book-opening-portrait" aria-label={`${book.title} cover`}>
         <div className="book-opening-halo" />
         <div className="book-opening-cover"><span className="book-opening-pages" />{cover ? <img src={cover} alt={`Cover of ${book.title}`} /> : <div><small>{book.author}</small><strong>{book.title}</strong></div>}</div>
-        <div className="book-opening-credit"><strong>{book.title}</strong><span>{book.author}</span></div>
+        <div className="book-opening-credit"><strong title={book.title}>{book.title}</strong><span>{book.author}</span></div>
       </section>
 
       <section className="book-opening-narrative">

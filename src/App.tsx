@@ -1,6 +1,7 @@
 import { ChangeEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
 import "./App.css";
-import { createCollection, deleteCollection, importBook, listBooks, listCollections, saveCollection, updateBookFinishedAt, updateBookProgress } from "./data/library";
+import "./LongTitles.css";
+import { createCollection, deleteCollection, importBook, listBooks, listCollections, saveCollection, updateBookFinishedAt, updateBookProgress, updateBookReview } from "./data/library";
 import { BookCollection, BookRecord } from "./types/book";
 import { FoliateReader } from "./reader/FoliateReader";
 import { Library } from "./library/Library";
@@ -10,6 +11,7 @@ import { checkReadingReminders } from "./data/readingReminders";
 import { needsBookOpening, saveBookOpening } from "./data/bookOpening";
 import { BookOpening } from "./reader/BookOpening";
 import { AppUpdater } from "./updater/AppUpdater";
+import { BookReviewDialog } from "./library/BookReviewDialog";
 
 type Screen =
   | { name: "library" }
@@ -25,6 +27,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string>();
+  const [reviewBook, setReviewBook] = useState<BookRecord>();
   const fileInput = useRef<HTMLInputElement>(null);
   const pendingCollectionId = useRef<string | undefined>(undefined);
 
@@ -112,7 +115,28 @@ function App() {
     setScreen((current) => current.name === "reader" && current.book.id === id
       ? { ...current, book: { ...current.book, finishedAt } }
       : current);
+    if (finishedAt) {
+      const book = books.find((item) => item.id === id) ?? (screen.name === "reader" && screen.book.id === id ? screen.book : undefined);
+      if (book) setReviewBook({ ...book, finishedAt });
+    } else if (reviewBook?.id === id) setReviewBook(undefined);
   }
+
+  function openReview(id: string) {
+    const book = books.find((item) => item.id === id) ?? (screen.name === "reader" && screen.book.id === id ? screen.book : undefined);
+    if (book) setReviewBook(book);
+  }
+
+  async function saveReview(rating?: number, review?: string) {
+    if (!reviewBook) return;
+    const updated = await updateBookReview(reviewBook.id, rating, review);
+    if (updated) {
+      setBooks((current) => current.map((book) => book.id === updated.id ? { ...book, rating: updated.rating, review: updated.review, reviewedAt: updated.reviewedAt } : book));
+      setScreen((current) => current.name === "reader" && current.book.id === updated.id ? { ...current, book: { ...current.book, rating: updated.rating, review: updated.review, reviewedAt: updated.reviewedAt } } : current);
+    }
+    setReviewBook(undefined);
+  }
+
+  const reviewDialog = reviewBook ? <BookReviewDialog book={reviewBook} onClose={() => setReviewBook(undefined)} onSave={saveReview} /> : null;
 
   async function closeReader() {
     setScreen({ name: "library" });
@@ -134,17 +158,17 @@ function App() {
     setScreen(needsBookOpening(book, location) ? { name: "opening", book } : { name: "reader", book: requestedBook });
   }
 
-  if (screen.name === "opening") return <><AppUpdater /><BookOpening book={screen.book} onBack={() => setScreen({ name: "library" })} onBegin={({ genre, intention, pace, atmosphere }) => {
+  if (screen.name === "opening") return <><AppUpdater />{reviewDialog}<BookOpening book={screen.book} onBack={() => setScreen({ name: "library" })} onBegin={({ genre, intention, pace, atmosphere }) => {
     saveBookOpening({ bookId: screen.book.id, genre, intention, pace, atmosphere });
     setScreen({ name: "reader", book: screen.book, openRadio: atmosphere === "radio" });
   }} /></>;
 
   if (screen.name === "reader") {
-    if (screen.book.format === "PDF") return <><AppUpdater /><Suspense fallback={<main className="reader-loading-shell">Opening PDF…</main>}><PdfReader book={screen.book} initialRadioOpen={screen.openRadio} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></Suspense></>;
-    return <><AppUpdater /><FoliateReader book={screen.book} collections={collections} initialRadioOpen={screen.openRadio} onToggleCollection={handleToggleCollection} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></>;
+    if (screen.book.format === "PDF") return <><AppUpdater />{reviewDialog}<Suspense fallback={<main className="reader-loading-shell">Opening PDF…</main>}><PdfReader book={screen.book} initialRadioOpen={screen.openRadio} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onReview={() => openReview(screen.book.id)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></Suspense></>;
+    return <><AppUpdater />{reviewDialog}<FoliateReader book={screen.book} collections={collections} initialRadioOpen={screen.openRadio} onToggleCollection={handleToggleCollection} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onReview={() => openReview(screen.book.id)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></>;
   }
 
-  return <><AppUpdater /><Library books={books} collections={collections} loading={loading} importing={importing} error={error} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={openBook} onCreateCollection={handleCreateCollection} onDeleteCollection={handleDeleteCollection} /></>;
+  return <><AppUpdater />{reviewDialog}<Library books={books} collections={collections} loading={loading} importing={importing} error={error} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={openBook} onCreateCollection={handleCreateCollection} onDeleteCollection={handleDeleteCollection} /></>;
 }
 
 export default App;

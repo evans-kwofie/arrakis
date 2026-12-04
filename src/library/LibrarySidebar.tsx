@@ -3,6 +3,7 @@ import { BookOpenTextIcon } from "@phosphor-icons/react/dist/icons/BookOpenText"
 import { HighlighterIcon } from "@phosphor-icons/react/dist/icons/Highlighter";
 import { CalendarBlankIcon } from "@phosphor-icons/react/dist/icons/CalendarBlank";
 import { GearSixIcon } from "@phosphor-icons/react/dist/icons/GearSix";
+import { TextAaIcon } from "@phosphor-icons/react/dist/icons/TextAa";
 import { BookCollection } from "../types/book";
 import { CollectionCreator, NewCollection } from "./CollectionCreator";
 import type { LibraryView } from "./Library";
@@ -28,7 +29,7 @@ export function LibrarySidebar({ open, view, booksCount, readingCount, collectio
     <div className={`sidebar-edge-trigger ${open ? "open" : ""}`} onPointerEnter={() => onHoverChange(true)} onPointerLeave={() => onHoverChange(false)} aria-hidden="true"><i /></div>
     <aside className={`library-nav ${open ? "open" : ""}`} aria-label="Library navigation" aria-hidden={!open} inert={!open ? true : undefined} onPointerEnter={() => onHoverChange(true)} onPointerLeave={() => onHoverChange(false)}>
       <header><div><small>NAVIGATION</small><strong>Arrakis</strong></div></header>
-      <nav className="primary-nav"><NavButton selected={view === "library"} label="Library" count={booksCount} icon={<BooksIcon size={17} weight={view === "library" ? "duotone" : "light"} />} onClick={() => onView("library")} /><NavButton selected={view === "reading"} label="Reading now" count={readingCount} icon={<BookOpenTextIcon size={17} weight={view === "reading" ? "duotone" : "light"} />} onClick={() => onView("reading")} /><NavButton selected={view === "highlights"} label="Highlights" icon={<HighlighterIcon size={17} weight={view === "highlights" ? "duotone" : "light"} />} onClick={() => onView("highlights")} /><NavButton selected={view === "calendar"} label="Calendar" icon={<CalendarBlankIcon size={17} weight={view === "calendar" ? "duotone" : "light"} />} onClick={() => onView("calendar")} /></nav>
+      <nav className="primary-nav"><NavButton selected={view === "library"} label="Library" count={booksCount} icon={<BooksIcon size={17} weight={view === "library" ? "duotone" : "light"} />} onClick={() => onView("library")} /><NavButton selected={view === "reading"} label="Reading now" count={readingCount} icon={<BookOpenTextIcon size={17} weight={view === "reading" ? "duotone" : "light"} />} onClick={() => onView("reading")} /><NavButton selected={view === "highlights"} label="Highlights" icon={<HighlighterIcon size={17} weight={view === "highlights" ? "duotone" : "light"} />} onClick={() => onView("highlights")} /><NavButton selected={view === "words"} label="Words" icon={<TextAaIcon size={17} weight={view === "words" ? "duotone" : "light"} />} onClick={() => onView("words")} /><NavButton selected={view === "calendar"} label="Calendar" icon={<CalendarBlankIcon size={17} weight={view === "calendar" ? "duotone" : "light"} />} onClick={() => onView("calendar")} /></nav>
       <div className="nav-rule" />
       <section className="nav-section">
         <CollectionCreator open={creatorOpen} onOpenChange={onCreatorOpenChange} onCreate={onCreateCollection} onCreated={onCreated} />
