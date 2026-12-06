@@ -1,0 +1,19 @@
+.inspector-panel > .writing-export-section { gap: 14px; }
+.writing-export-section p { margin: 0; color: var(--ui-muted); font-size: 10px; line-height: 1.6; }
+.export-formats { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.inspector-panel .export-formats > label { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--ui-line); border-radius: 8px; cursor: pointer; }
+.export-formats > label.selected { border-color: var(--ui-line-strong); background: var(--ui-selected); }
+.export-formats label > span { min-width: 0; display: grid; gap: 5px; }
+.export-formats strong { color: var(--ui-text); font-size: 12px; font-weight: 550; }
+.export-formats strong small { margin-left: 4px; color: var(--ui-muted); font-size: 10px; font-weight: 400; }
+.export-formats label > span > span { font-size: 10px; line-height: 1.5; }
+.inspector-panel .writing-export-section input[type="radio"], .inspector-panel .writing-export-section input[type="checkbox"] { flex: 0 0 14px; width: 14px; height: 14px; margin: 2px 0 0; padding: 0; accent-color: var(--ui-text); }
+.inspector-panel .export-checkbox, .inspector-panel .export-section-choices > label { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; }
+.inspector-panel .export-checkbox > span, .inspector-panel .export-section-choices label > span { min-width: 0; color: var(--ui-text-secondary); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.export-section-choices { display: grid; gap: 12px; max-height: 240px; overflow: auto; overscroll-behavior: contain; padding: 4px 0; }
+.export-section-choices small { display: block; color: var(--ui-muted); font-size: 9px; text-transform: capitalize; }
+.export-saved-path { color: var(--ui-text-secondary); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+.writing-export-section [role="alert"] { color: var(--ui-text); }
+.writing-export-section input:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
+.export-formats:disabled label, .writing-export-section label:has(input:disabled) { cursor: default; opacity: .55; }
+.export-action .ui-button { width: 100%; }

@@ -18,10 +18,15 @@ export function Select({ value, options, onChange, ariaLabel, disabled = false, 
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const activeOption = useRef<HTMLButtonElement>(null);
   const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value));
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(selectedIndex);
   const selected = options[selectedIndex];
+
+  useEffect(() => {
+    if (open) activeOption.current?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIndex]);
 
   useEffect(() => {
     if (!open) return;
@@ -36,9 +41,10 @@ export function Select({ value, options, onChange, ariaLabel, disabled = false, 
     if (!options.length) return;
     if (!open) setOpen(true);
     setActiveIndex((current) => {
-      let next = current;
+      let next = open ? current : selectedIndex;
+      const start = next;
       do next = (next + direction + options.length) % options.length;
-      while (options[next]?.disabled && next !== current);
+      while (options[next]?.disabled && next !== start);
       return next;
     });
   }
@@ -52,13 +58,15 @@ export function Select({ value, options, onChange, ariaLabel, disabled = false, 
   }
 
   return <div ref={root} className={`ui-select ${open ? "open" : ""} ${className}`.trim()}>
-    <button ref={trigger} type="button" className="ui-select-trigger" disabled={disabled || !options.length} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-list`} onClick={() => setOpen((current) => { if (!current) setActiveIndex(selectedIndex); return !current; })} onKeyDown={(event) => {
+    <button ref={trigger} type="button" role="combobox" className="ui-select-trigger" disabled={disabled || !options.length} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? `${id}-list` : undefined} aria-activedescendant={open ? `${id}-option-${activeIndex}` : undefined} onClick={() => setOpen((current) => { if (!current) setActiveIndex(selectedIndex); return !current; })} onKeyDown={(event) => {
       if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
       else if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
-      else if (event.key === "Enter" && open) { event.preventDefault(); choose(activeIndex); }
-      else if (event.key === "Home") { event.preventDefault(); setOpen(true); setActiveIndex(0); }
-      else if (event.key === "End") { event.preventDefault(); setOpen(true); setActiveIndex(options.length - 1); }
+      else if ((event.key === "Enter" || event.key === " ") && open) { event.preventDefault(); choose(activeIndex); }
+      else if (event.key === "Home") { event.preventDefault(); setOpen(true); setActiveIndex(Math.max(0, options.findIndex((option) => !option.disabled))); }
+      else if (event.key === "End") { event.preventDefault(); setOpen(true); setActiveIndex(Math.max(0, options.length - 1 - [...options].reverse().findIndex((option) => !option.disabled))); }
+      else if (event.key === "Tab") setOpen(false);
+      else if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); }
     }}><span>{selected?.label ?? "Select"}</span><CaretDownIcon size={12} weight="bold" /></button>
-    {open && <div id={`${id}-list`} className="ui-select-menu" role="listbox" aria-label={ariaLabel}>{options.map((option, index) => <button type="button" role="option" aria-selected={option.value === value} disabled={option.disabled} className={`${option.value === value ? "selected" : ""} ${index === activeIndex ? "active" : ""}`.trim()} key={option.value} onPointerEnter={() => setActiveIndex(index)} onClick={() => choose(index)}><span>{option.label}</span>{option.value === value && <CheckIcon size={12} weight="bold" />}</button>)}</div>}
+    {open && <div id={`${id}-list`} className="ui-select-menu" role="listbox" aria-label={ariaLabel}>{options.map((option, index) => <button ref={index === activeIndex ? activeOption : undefined} id={`${id}-option-${index}`} tabIndex={-1} type="button" role="option" aria-selected={option.value === value} disabled={option.disabled} className={`${option.value === value ? "selected" : ""} ${index === activeIndex ? "active" : ""}`.trim()} key={option.value} onPointerEnter={() => setActiveIndex(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(index)}><span>{option.label}</span>{option.value === value && <CheckIcon size={12} weight="bold" />}</button>)}</div>}
   </div>;
 }

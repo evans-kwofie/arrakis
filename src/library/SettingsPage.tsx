@@ -5,6 +5,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { ResolvedTheme, ThemePreference } from "../theme/useAppTheme";
+import packageInfo from "../../package.json";
 import { CHECK_FOR_UPDATES_EVENT } from "../updater/AppUpdater";
 import "./SettingsPage.css";
 
@@ -17,11 +18,11 @@ const OPTIONS: Array<{ value: ThemePreference; title: string; description: strin
 type Props = { preference: ThemePreference; resolved: ResolvedTheme; onChange: (value: ThemePreference) => void };
 
 export function SettingsPage({ preference, resolved, onChange }: Props) {
-  const [version, setVersion] = useState("0.2.0");
+  const [version, setVersion] = useState(packageInfo.version);
   useEffect(() => { if (isTauri()) void getVersion().then(setVersion); }, []);
 
   return <section className="settings-page">
-    <header><small>APPEARANCE</small><h2>Choose how the library feels</h2><p>The reader keeps its own page colors. This setting controls the library, collections, calendar, highlights, and writing desk.</p></header>
+    <header><small>APPEARANCE</small><h2>Choose how Arrakis feels</h2><p>The reader keeps its own page colors. This setting controls the library, collections, calendar, highlights, writing desk, and writing studio.</p></header>
     <div className="theme-choice-grid">{OPTIONS.map((option) => <button key={option.value} className={preference === option.value ? "selected" : ""} onClick={() => onChange(option.value)} aria-pressed={preference === option.value}>
       <ThemePreview theme={option.value === "system" ? resolved : option.value} icon={option.value} />
       <span><strong>{option.title}</strong>{option.value === "system" && <em>Currently {resolved}</em>}<small>{option.description}</small></span>

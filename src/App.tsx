@@ -16,9 +16,13 @@ import { BookReviewDialog } from "./library/BookReviewDialog";
 type Screen =
   | { name: "library" }
   | { name: "opening"; book: BookRecord }
-  | { name: "reader"; book: BookRecord; openRadio?: boolean };
+  | { name: "reader"; book: BookRecord; openRadio?: boolean }
+  | { name: "writing-projects" }
+  | { name: "writing-studio"; projectId: string };
 
 const PdfReader = lazy(() => import("./reader/PdfReader").then((module) => ({ default: module.PdfReader })));
+const WritingProjects = lazy(() => import("./writing/WritingProjects").then((module) => ({ default: module.WritingProjects })));
+const WritingStudio = lazy(() => import("./writing/WritingStudio").then((module) => ({ default: module.WritingStudio })));
 
 function App() {
   const [books, setBooks] = useState<BookRecord[]>([]);
@@ -138,6 +142,9 @@ function App() {
 
   const reviewDialog = reviewBook ? <BookReviewDialog book={reviewBook} onClose={() => setReviewBook(undefined)} onSave={saveReview} /> : null;
 
+  if (screen.name === "writing-projects") return <><AppUpdater /><Suspense fallback={<main className="reader-loading-shell">Opening Writing Desk…</main>}><WritingProjects onBack={() => setScreen({ name: "library" })} onOpen={(projectId) => setScreen({ name: "writing-studio", projectId })} /></Suspense></>;
+  if (screen.name === "writing-studio") return <><AppUpdater /><Suspense fallback={<main className="reader-loading-shell">Opening manuscript…</main>}><WritingStudio projectId={screen.projectId} onBack={() => setScreen({ name: "writing-projects" })} /></Suspense></>;
+
   async function closeReader() {
     setScreen({ name: "library" });
     try {
@@ -168,7 +175,7 @@ function App() {
     return <><AppUpdater />{reviewDialog}<FoliateReader book={screen.book} collections={collections} initialRadioOpen={screen.openRadio} onToggleCollection={handleToggleCollection} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onReview={() => openReview(screen.book.id)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></>;
   }
 
-  return <><AppUpdater />{reviewDialog}<Library books={books} collections={collections} loading={loading} importing={importing} error={error} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={openBook} onCreateCollection={handleCreateCollection} onDeleteCollection={handleDeleteCollection} /></>;
+  return <><AppUpdater />{reviewDialog}<Library books={books} collections={collections} loading={loading} importing={importing} error={error} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={openBook} onWriting={() => setScreen({ name: "writing-projects" })} onCreateCollection={handleCreateCollection} onDeleteCollection={handleDeleteCollection} /></>;
 }
 
 export default App;

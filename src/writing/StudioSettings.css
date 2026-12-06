@@ -1,0 +1,24 @@
+.inspector-panel > .studio-settings-group { gap: 16px; }
+.studio-settings-group > p { margin: 0; color: var(--ui-muted); font-size: 10px; line-height: 1.6; }
+.inspector-panel .studio-setting-toggle { display: flex; align-items: center; justify-content: space-between; gap: 14px; cursor: pointer; }
+.studio-setting-toggle > span { min-width: 0; }
+.studio-setting-toggle strong { display: block; color: var(--ui-text-secondary); font-size: 11px; font-weight: 500; line-height: 1.5; }
+.studio-setting-toggle small { display: block; margin-top: 4px; color: var(--ui-muted); font-size: 10px; line-height: 1.5; }
+.inspector-panel .studio-setting-toggle input { appearance: none; flex: 0 0 30px; width: 30px; height: 18px; padding: 2px; border: 1px solid var(--ui-line-strong); border-radius: 20px; background: var(--ui-selected); cursor: pointer; }
+.studio-setting-toggle input::before { content: ""; display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--ui-muted); }
+.inspector-panel .studio-setting-toggle input:checked { background: var(--ui-text); border-color: var(--ui-text); }
+.studio-setting-toggle input:checked::before { transform: translateX(12px); background: var(--ui-surface); }
+.studio-setting-toggle input:focus-visible, .studio-folder-button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
+.studio-save-status { display: flex; align-items: center; gap: 7px; color: var(--ui-text-secondary); font-size: 11px; }
+.studio-save-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-text-secondary); }
+.studio-save-dot.saving { opacity: .45; }
+.studio-save-dot.error { background: #cb645c; }
+.studio-storage-location code { overflow-wrap: anywhere; color: var(--ui-text-secondary); font-size: 10px; line-height: 1.6; user-select: text; }
+.studio-folder-button { padding: 9px 12px; border: 1px solid var(--ui-line-strong); border-radius: 7px; background: var(--ui-surface); color: var(--ui-text-secondary); font: inherit; font-size: 11px; cursor: pointer; }
+.studio-folder-button:hover { background: var(--ui-selected); }
+.studio-folder-button:disabled { opacity: .5; cursor: default; }
+.studio-shortcuts { display: grid; gap: 13px; margin: 0; }
+.studio-shortcuts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 10px; color: var(--ui-text-secondary); }
+.studio-shortcuts dd { flex-shrink: 0; margin: 0; }
+.studio-shortcuts kbd { font: inherit; color: var(--ui-muted); }
+.studio-settings-group [role="alert"] { color: var(--ui-text); }
