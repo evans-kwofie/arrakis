@@ -17,6 +17,7 @@ export function AppUpdater() {
   const [notes, setNotes] = useState<string>();
   const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState("");
+  const [errorDetails, setErrorDetails] = useState("");
   const updateRef = useRef<Update | null>(null);
 
   const findUpdate = useCallback(async (manual = false) => {
@@ -24,6 +25,7 @@ export function AppUpdater() {
       setVisible(true);
       setStatus("checking");
       setMessage("");
+      setErrorDetails("");
     }
     if (!isTauri()) {
       if (manual) {
@@ -52,8 +54,12 @@ export function AppUpdater() {
     } catch (cause) {
       console.error("Arrakis could not check for updates", cause);
       if (manual) {
+        const detail = cause instanceof Error ? cause.message : String(cause);
         setStatus("error");
-        setMessage("Arrakis could not reach the update service. Check your connection and try again.");
+        setErrorDetails(detail);
+        setMessage(/not allowed|denied|permission/i.test(detail)
+          ? "This installation cannot access the updater. Install the latest Arrakis release manually to restore updates."
+          : "Arrakis could not check for updates. Try again, or view the error details below.");
       }
     }
   }, []);
@@ -75,6 +81,7 @@ export function AppUpdater() {
     setStatus("downloading");
     setProgress(0);
     setMessage("");
+    setErrorDetails("");
     let downloaded = 0;
     let total = 0;
     try {
@@ -88,7 +95,8 @@ export function AppUpdater() {
     } catch (cause) {
       console.error("Arrakis could not install the update", cause);
       setStatus("error");
-      setMessage("The update could not be installed. Your current version is unchanged.");
+      setMessage("The update could not be completed. View the error details below, or install the latest release manually.");
+      setErrorDetails(cause instanceof Error ? cause.message : String(cause));
     }
   }
 
@@ -106,6 +114,7 @@ export function AppUpdater() {
       <h2 id="update-title">{heading}</h2>
       {status === "checking" && <p>Checking the release shelf for a newer edition…</p>}
       {(status === "current" || status === "error") && <p>{message}</p>}
+      {status === "error" && errorDetails && <details className="update-error-details"><summary>Error details</summary><pre>{errorDetails}</pre></details>}
       {(status === "available" || status === "downloading") && <>
         <p className="update-version">You’re using {currentVersion}. This update will download securely and reopen the app when it is finished.</p>
         {notes && <div className="update-notes">{notes}</div>}

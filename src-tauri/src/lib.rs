@@ -1,4 +1,6 @@
 use tauri::Manager;
+#[cfg(test)]
+mod permissions_tests;
 use serde_json::{json, Value};
 use std::{collections::HashSet, fs, path::{Path, PathBuf}, time::{SystemTime, UNIX_EPOCH}};
 use tauri::AppHandle;
@@ -349,6 +351,10 @@ fn load_writing_project(app: AppHandle, project_id: String) -> Result<Value, Str
     Ok(json!({ "project": project, "sections": sections }))
 }
 
+fn app_context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -381,7 +387,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(app_context())
         .expect("error while running tauri application");
 }
 

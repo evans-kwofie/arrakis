@@ -5,7 +5,11 @@
   "windows": [
     "main"
   ],
+  "remote": {
+    "urls": ["http://localhost:1420"]
+  },
   "permissions": [
+    "allow-arrakis-commands",
     "core:default",
     "dialog:allow-open",
     "opener:default",

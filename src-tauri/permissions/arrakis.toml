@@ -1,0 +1,19 @@
+# The packaged interface is served by our loopback HTTP server. Custom commands
+# need explicit permissions too, because Tauri treats this as a remote origin.
+[[permission]]
+identifier = "allow-arrakis-commands"
+description = "Allow the main Arrakis interface to use the dictionary and manage local writing projects."
+commands.allow = [
+  "lookup_system_dictionary",
+  "export_writing_document",
+  "writing_projects_path",
+  "set_writing_projects_path",
+  "list_writing_projects",
+  "save_writing_project",
+  "save_writing_section",
+  "delete_writing_section",
+  "import_writing_assets",
+  "import_writing_fonts",
+  "read_writing_asset",
+  "load_writing_project",
+]

@@ -61,6 +61,9 @@ jobs:
       - name: Validate release version
         run: node scripts/check-version.mjs
 
+      - name: Test packaged app permissions and native operations
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
       - name: Read release notes
         id: notes
         shell: bash

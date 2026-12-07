@@ -1,6 +1,6 @@
 [package]
 name = "arrakis"
-version = "0.3.0"
+version = "0.3.1"
 description = "A thoughtful, local-first desktop reader"
 authors = ["Arrakis contributors"]
 edition = "2024"
