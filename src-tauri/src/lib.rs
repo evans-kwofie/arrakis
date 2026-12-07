@@ -1,4 +1,8 @@
 use tauri::Manager;
+use tauri_plugin_opener::OpenerExt;
+mod radio_links;
+mod spotify;
+mod audio_focus;
 #[cfg(test)]
 mod permissions_tests;
 use serde_json::{json, Value};
@@ -358,6 +362,7 @@ fn app_context() -> tauri::Context<tauri::Wry> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
+        .manage(spotify::SpotifyState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -376,8 +381,22 @@ pub fn run() {
     );
 
     builder
-        .invoke_handler(tauri::generate_handler![lookup_system_dictionary, export_writing_document, writing_projects_path, set_writing_projects_path, list_writing_projects, save_writing_project, save_writing_section, delete_writing_section, import_writing_assets, import_writing_fonts, read_writing_asset, load_writing_project])
+        .invoke_handler(tauri::generate_handler![audio_focus::external_audio_activity, lookup_system_dictionary, export_writing_document, writing_projects_path, set_writing_projects_path, list_writing_projects, save_writing_project, save_writing_section, delete_writing_section, import_writing_assets, import_writing_fonts, read_writing_asset, load_writing_project, spotify::spotify_status, spotify::spotify_connect, spotify::spotify_cancel, spotify::spotify_disconnect, spotify::spotify_access_token, spotify::spotify_playlists, spotify::spotify_play])
         .setup(|_app| {
+            // Build the configured main window here to handle window.open / target=_blank
+            // from remote music embeds. Those frames remain outside our IPC capabilities.
+            let config = &_app.config().app.windows[0];
+            let handle = _app.handle().clone();
+            tauri::WebviewWindowBuilder::from_config(_app, config)?
+                .on_new_window(move |url, _features| {
+                    if let Some(link) = radio_links::external_radio_url(&url) {
+                        if let Err(error) = handle.opener().open_url(link, None::<&str>) {
+                            eprintln!("Could not open music link: {error}");
+                        }
+                    }
+                    tauri::webview::NewWindowResponse::Deny
+                })
+                .build()?;
             #[cfg(not(dev))]
             {
                 let url = "http://localhost:1420".parse()?;

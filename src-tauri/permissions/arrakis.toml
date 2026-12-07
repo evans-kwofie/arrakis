@@ -4,6 +4,8 @@
 identifier = "allow-arrakis-commands"
 description = "Allow the main Arrakis interface to use the dictionary and manage local writing projects."
 commands.allow = [
+  "external_audio_activity", "spotify_status", "spotify_connect", "spotify_cancel", "spotify_disconnect",
+  "spotify_access_token", "spotify_playlists", "spotify_play",
   "lookup_system_dictionary",
   "export_writing_document",
   "writing_projects_path",

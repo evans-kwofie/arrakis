@@ -18,11 +18,12 @@
         "height": 820,
         "minWidth": 960,
         "minHeight": 640,
-        "center": true
+        "center": true,
+        "create": false
       }
     ],
     "security": {
-      "csp": "default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline' blob:; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' ipc: http://ipc.localhost http://localhost:1420 ws://localhost:1420 https://api.dictionaryapi.dev; media-src 'self' blob: https://api.dictionaryapi.dev; frame-src blob: data: https://www.youtube.com https://www.youtube-nocookie.com"
+      "csp": "default-src 'self' blob: data:; script-src 'self' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' blob:; img-src 'self' blob: data: https://i.scdn.co; font-src 'self' blob: data:; connect-src 'self' ipc: http://ipc.localhost http://localhost:1420 ws://localhost:1420 https://api.dictionaryapi.dev https://*.spotify.com https://*.scdn.co wss://*.spotify.com; media-src 'self' blob: https://api.dictionaryapi.dev https://*.scdn.co; frame-src blob: data: https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com https://sdk.scdn.co"
     }
   },
   "bundle": {

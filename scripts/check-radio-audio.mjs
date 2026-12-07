@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createServer } from 'vite';
+import { chromium } from 'playwright-core';
+const root=process.cwd();
+const fixture=await fs.mkdtemp(path.join(root,'.radio-test-'));
+let server,browser;
+try {
+ await fs.writeFile(path.join(fixture,'index.html'),'<html><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
+ await fs.writeFile(path.join(fixture,'main.tsx'),`import React from 'react';import{createRoot}from'react-dom/client';import{ReadingRadio}from'../src/reader/ReadingRadio';function Test(){const[open,setOpen]=React.useState(true);return <main className="pdf-reader"><ReadingRadio open={open} onClose={()=>setOpen(false)} onOpen={()=>setOpen(true)}/></main>}createRoot(document.getElementById('root')!).render(<Test/>);`);
+ server=await createServer({configFile:false,root,server:{port:1441,strictPort:true},define:{'import.meta.env.VITE_SPOTIFY_CLIENT_ID':JSON.stringify('a'.repeat(32))}});await server.listen();
+ browser=await chromium.launch({channel:process.env.ARRAKIS_BROWSER_CHANNEL||'chrome',headless:true});
+ const page=await browser.newPage();
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.route('https://www.youtube.com/**',route=>route.fulfill({contentType:'text/html',body:'<p>Stub radio player</p>'}));
+ await page.addInitScript(()=>{window.isTauri=true;window.externalAudio=false;window.probes=0;window.__TAURI_INTERNALS__={invoke:async(command)=>{if(command==='spotify_status')return {profile:null,remembered:false};if(command==='external_audio_activity'){window.probes++;return {supported:true,active:window.externalAudio};}throw Error(`Unexpected command ${command}`);}};});
+ await page.goto(`http://localhost:1441/${path.basename(fixture)}/index.html`);
+ await page.getByRole('button',{name:'YouTube',exact:true}).click();
+ await page.getByRole('button',{name:'Lo-fi focus Steady, wordless beats'}).click();
+ await page.locator('iframe').waitFor();
+ await page.waitForFunction(()=>window.probes>=2);
+ assert.equal(await page.locator('iframe').count(),1,'radio must stay loaded without competing audio');
+ await page.evaluate(()=>{window.externalAudio=true;});
+ await page.locator('iframe').waitFor({state:'detached'});
+ await page.getByRole('status').filter({hasText:'another app is playing audio'}).waitFor();
+ await page.evaluate(()=>{window.externalAudio=false;});
+ await page.waitForTimeout(1100);
+ assert.equal(await page.locator('iframe').count(),0,'radio must not auto-resume');
+ await page.getByRole('button',{name:'Resume',exact:true}).click();
+ await page.locator('iframe').waitFor();
+ assert.equal(await page.getByRole('status').filter({hasText:'another app is playing audio'}).count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: actual Radio component yields to external audio, stays paused, and resumes on request.');
+}finally{await browser?.close();await server?.close();await fs.rm(fixture,{recursive:true,force:true});}
