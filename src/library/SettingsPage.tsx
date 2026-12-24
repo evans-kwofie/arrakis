@@ -5,14 +5,15 @@ import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { ResolvedTheme, ThemePreference } from "../theme/useAppTheme";
+import { Button } from "../ui/Button";
 import packageInfo from "../../package.json";
 import { CHECK_FOR_UPDATES_EVENT } from "../updater/AppUpdater";
 import "./SettingsPage.css";
 
-const OPTIONS: Array<{ value: ThemePreference; title: string; description: string }> = [
-  { value: "system", title: "System", description: "Follow your computer automatically." },
-  { value: "light", title: "Light", description: "A warm, paper-like library." },
-  { value: "dark", title: "Dark", description: "A quiet, low-contrast night library." },
+const OPTIONS: Array<{ value: ThemePreference; title: string }> = [
+  { value: "light", title: "Light" },
+  { value: "system", title: "System" },
+  { value: "dark", title: "Dark" },
 ];
 
 type Props = { preference: ThemePreference; resolved: ResolvedTheme; onChange: (value: ThemePreference) => void };
@@ -22,18 +23,28 @@ export function SettingsPage({ preference, resolved, onChange }: Props) {
   useEffect(() => { if (isTauri()) void getVersion().then(setVersion); }, []);
 
   return <section className="settings-page">
-    <header><small>APPEARANCE</small><h2>Choose how Arrakis feels</h2><p>The reader keeps its own page colors. This setting controls the library, collections, calendar, highlights, writing desk, and writing studio.</p></header>
-    <div className="theme-choice-grid">{OPTIONS.map((option) => <button key={option.value} className={preference === option.value ? "selected" : ""} onClick={() => onChange(option.value)} aria-pressed={preference === option.value}>
-      <ThemePreview theme={option.value === "system" ? resolved : option.value} icon={option.value} />
-      <span><strong>{option.title}</strong>{option.value === "system" && <em>Currently {resolved}</em>}<small>{option.description}</small></span>
-      <i aria-hidden="true" />
-    </button>)}</div>
-    <div className="settings-note"><strong>Saved on this device</strong><p>Your appearance preference is applied immediately and remains here the next time you open Arrakis.</p></div>
-    <section className="settings-updates"><div><small>SOFTWARE UPDATE</small><h2>Keep Arrakis current</h2><p>Arrakis checks quietly for new releases. You can also check whenever you like.</p></div><div><span>Version {version}</span><button onClick={() => window.dispatchEvent(new Event(CHECK_FOR_UPDATES_EVENT))}>Check for updates</button></div></section>
+    <section className="settings-section" aria-labelledby="appearance-title">
+      <header><h2 id="appearance-title">Appearance</h2><p>A comfortable space for your books and writing.</p></header>
+      <div className="settings-group">
+        <div className="settings-theme"><h3>Theme</h3>
+          <div className="theme-choice-grid" role="group" aria-label="Application theme">{OPTIONS.map((option) => <button key={option.value} className={preference === option.value ? "selected" : ""} onClick={() => onChange(option.value)} aria-label={option.title} aria-pressed={preference === option.value}>
+            <ThemePreview theme={option.value} />
+            <span><i aria-hidden="true" /><strong>{option.title}</strong></span>
+          </button>)}</div>
+        </div>
+        <div className="settings-row"><div><h3>Application appearance</h3><p>{preference === "system" ? "Follows your computer's light or dark appearance." : "Used throughout your library and Writing Studio."}</p></div><span className="settings-value">{resolved === "light" ? "Light" : "Dark"}</span></div>
+        <div className="settings-row"><div><h3>Reading pages</h3><p>Set page color, font, and layout from Appearance while reading a book.</p></div></div>
+      </div>
+      <p className="settings-footnote">Appearance changes are saved automatically on this device.</p>
+    </section>
+    <section className="settings-section" aria-labelledby="updates-title">
+      <header><h2 id="updates-title">Software updates</h2></header>
+      <div className="settings-group"><div className="settings-row"><div><h3>Arrakis <span className="settings-version">{version}</span></h3><p>Arrakis checks for new releases automatically.</p></div><Button variant="secondary" onClick={() => window.dispatchEvent(new Event(CHECK_FOR_UPDATES_EVENT))}>Check for updates</Button></div></div>
+    </section>
   </section>;
 }
 
-function ThemePreview({ theme, icon }: { theme: ResolvedTheme; icon: ThemePreference }) {
-  const Icon = icon === "system" ? DesktopIcon : icon === "light" ? SunIcon : MoonStarsIcon;
-  return <div className={`theme-preview theme-preview-${theme}`}><div className="theme-preview-sidebar"><i /><i /><i /></div><div className="theme-preview-main"><span /><b /><b /><b /></div><Icon size={15} weight="light" /></div>;
+function ThemePreview({ theme }: { theme: ThemePreference }) {
+  const Icon = theme === "system" ? DesktopIcon : theme === "light" ? SunIcon : MoonStarsIcon;
+  return <div className={`theme-preview theme-preview-${theme}`} aria-hidden="true"><div className="theme-preview-window"><div className="theme-preview-sidebar"><span /><i /><i /><i /></div><div className="theme-preview-main"><span /><div><b /><b /><b /></div><i /></div></div><Icon size={16} /></div>;
 }

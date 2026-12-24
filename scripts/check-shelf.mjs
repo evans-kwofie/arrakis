@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+import { chromium } from 'playwright-core';
+const server=await createServer({server:{host:'127.0.0.1',port:1443,strictPort:true,open:false}});
+let browser;
+try{
+ await server.listen();browser=await chromium.launch({channel:process.env.ARRAKIS_BROWSER_CHANNEL||'chrome',headless:true});
+ const page=await browser.newPage({viewport:{width:1440,height:1100}});page.setDefaultTimeout(10000);
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.goto('http://127.0.0.1:1443/');await page.getByRole('heading',{name:'Library',exact:true}).waitFor();
+ await page.evaluate(async()=>{
+  const lib=await import('/src/data/library.ts');await lib.listBooks();
+  await new Promise((resolve,reject)=>{const req=indexedDB.open('arrakis-library',5);req.onsuccess=()=>{const db=req.result,tx=db.transaction(['books','progress','collections'],'readwrite');for(let i=1;i<=10;i++){const id=`book-${i}`;tx.objectStore('books').put({id,title:`Book ${String(i).padStart(2,'0')}`,author:'Author',filename:id+'.epub',format:'EPUB',file:new Uint8Array([i]).buffer,fileSize:1,progress:0,importedAt:i,coverChecked:true,metadataChecked:true,accent:'#456'});}tx.objectStore('collections').put({id:'collection',name:'Favourites',description:'',color:'#456',bookIds:['book-10','book-8','book-6'],createdAt:1});tx.objectStore('progress').put({id:'book-8',lastLocation:'saved-location',progress:.42,lastReadAt:100});tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};});
+  localStorage.setItem('arrakis-marks-book-8',JSON.stringify([{id:'note',note:'Test note'}]));
+  (await import('/src/data/readingPlans.ts')).createReadingPlan({bookId:'book-8',date:'2099-01-01',time:'12:00',duration:20,reminderMinutes:5});
+ });
+ await page.reload();await page.locator('[data-shelf-id="book-10"]').waitFor();
+ const order=()=>page.locator('[data-shelf-id]').evaluateAll(nodes=>nodes.map(node=>node.dataset.shelfId));
+ const waitSaved=()=>page.locator('.bookcase[aria-busy=false]').waitFor();
+ assert.deepEqual(await order(),Array.from({length:10},(_,i)=>`book-${10-i}`));
+ await page.locator('[data-shelf-id="book-10"] .book-object').dragTo(page.locator('[data-shelf-id="book-8"]'),{targetPosition:{x:40,y:100}});
+ await waitSaved();assert.deepEqual((await order()).slice(0,3),['book-9','book-10','book-8']);
+ assert.equal(await page.locator('.reader-app,.pdf-reader').count(),0);
+ await page.reload();await page.locator('[data-shelf-id="book-9"]').waitFor();assert.deepEqual((await order()).slice(0,3),['book-9','book-10','book-8']);
+ console.log('PASS: cover drag changes shelf order across collections and survives reload without opening a reader.');
+ const handle=page.getByRole('button',{name:'Move Book 09',exact:true});const source=await handle.boundingBox();const target=await page.locator('[data-shelf-id="book-1"]').boundingBox();
+ await page.mouse.move(source.x+10,source.y+10);await page.mouse.down();await page.mouse.move(target.x+40,target.y+100,{steps:18});await page.mouse.up();await waitSaved();
+ assert.equal((await order()).indexOf('book-9'),8);console.log('PASS: handle drag moves a book across shelf rows.');
+ const keyboard=page.getByRole('button',{name:'Move Book 09',exact:true});await keyboard.focus();await keyboard.press('ArrowLeft');await waitSaved();assert.equal((await order()).indexOf('book-9'),7);
+ await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Move Book 09');
+ console.log('PASS: keyboard move crosses rows and restores focus.');
+ // Reordering a filtered shelf must preserve slots occupied by hidden books.
+ const full=await order();await page.getByRole('button',{name:'Expand navigation'}).click();await page.getByRole('button',{name:'Favourites 3',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelectorAll('[data-shelf-id]').length===3);
+ await page.mouse.move(1200,100);await page.keyboard.press('Escape');await page.locator('.library-nav[aria-hidden=true]').waitFor();
+ const filtered=await order();await page.getByRole('button',{name:`Move Book ${filtered[0].split('-')[1].padStart(2,'0')}`,exact:true}).press('ArrowRight');await waitSaved();
+ assert.deepEqual(await order(),[filtered[1],filtered[0],filtered[2]]);
+ const stored=await page.evaluate(async()=>(await (await import('/src/data/library.ts')).listBooks()).map(book=>book.id));
+ for(let i=0;i<full.length;i++)if(!filtered.includes(full[i]))assert.equal(stored[i],full[i]);
+ console.log('PASS: collection reordering preserves hidden books and collection membership.');
+ await page.locator('[data-shelf-id="book-8"] .book-object').hover();
+ await page.getByRole('button',{name:'Actions for Book 08',exact:true}).click();await page.getByRole('menuitem',{name:'Delete book…',exact:true}).click();
+ const dialog=page.getByRole('dialog');await dialog.waitFor();await dialog.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await page.locator('[data-shelf-id="book-8"]').count(),1);
+ await page.locator('[data-shelf-id="book-8"] .book-object').hover();
+ await page.getByRole('button',{name:'Actions for Book 08',exact:true}).click();await page.getByRole('menuitem',{name:'Delete book…',exact:true}).click();await page.evaluate(()=>{const original=IDBObjectStore.prototype.delete;IDBObjectStore.prototype.delete=function(key){const request=original.call(this,key);if(this.name==='books'&&key==='book-8'){IDBObjectStore.prototype.delete=original;this.transaction.abort();}return request;};});
+ await dialog.getByRole('button',{name:'Delete book',exact:true}).click();await dialog.getByRole('alert').waitFor();assert.equal(await page.locator('[data-shelf-id="book-8"]').count(),1);
+ await dialog.getByRole('button',{name:'Delete book',exact:true}).click();await page.locator('[data-shelf-id="book-8"]').waitFor({state:'detached'});
+ const deleted=await page.evaluate(async()=>{const lib=await import('/src/data/library.ts');const books=await lib.listBooks();const collections=await lib.listCollections();const plans=(await import('/src/data/readingPlans.ts')).listReadingPlans();return {ids:books.map(b=>b.id),members:collections[0].bookIds,notes:localStorage.getItem('arrakis-marks-book-8'),plans};});
+ assert(!deleted.ids.includes('book-8'));assert(!deleted.members.includes('book-8'));assert.equal(deleted.notes,null);assert.equal(deleted.plans.length,0);
+ await page.reload();await page.locator('[data-shelf-id]').first().waitFor();assert.equal(await page.locator('[data-shelf-id="book-8"]').count(),0);assert.equal((await order()).length,9);
+ const persisted=await page.evaluate(()=>new Promise(resolve=>{const req=indexedDB.open('arrakis-library',5);req.onsuccess=()=>{const db=req.result,tx=db.transaction(['progress','settings']);const progress=tx.objectStore('progress').get('book-8'),order=tx.objectStore('settings').get('shelf-order');tx.oncomplete=()=>{resolve({progress:progress.result,ids:order.result.ids});db.close();};};}));
+ assert.equal(persisted.progress,undefined);assert(!persisted.ids.includes('book-8'));
+ assert.deepEqual(errors,[]);console.log('PASS: cancel keeps the book; confirmed delete removes book, progress, notes, plans, collection membership and saved order.');
+}finally{await browser?.close();await server.close();}

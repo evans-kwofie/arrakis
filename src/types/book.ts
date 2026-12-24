@@ -12,6 +12,7 @@ export type BookRecord = {
   format: string;
   file: ArrayBuffer | Blob;
   fileSize: number;
+  contentHash?: string;
   cover?: ArrayBuffer | Blob;
   coverType?: string;
   coverChecked?: boolean;
@@ -45,7 +46,7 @@ export type FoliateBook = {
   metadata?: { title?: unknown; author?: unknown; publisher?: unknown; subject?: unknown; language?: unknown; published?: unknown };
   toc?: TocItem[];
   dir?: "ltr" | "rtl";
-  sections?: Array<{ id?: string; linear?: string }>;
+  sections?: Array<{ id?: string; linear?: string; createDocument?: () => Promise<Document> }>;
   landmarks?: Array<{ label?: string; href: string; type: string[] }>;
   getCover?: () => Promise<Blob | null>;
   destroy?: () => void;
@@ -80,6 +81,7 @@ export type FoliateViewElement = HTMLElement & {
   open: (file: File | Blob | string) => Promise<void>;
   init: (options: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>;
   goTo: (target: string | number) => Promise<void>;
+  select: (target: string) => Promise<void>;
   goToFraction: (fraction: number) => Promise<void>;
   goLeft: () => Promise<void>;
   goRight: () => Promise<void>;

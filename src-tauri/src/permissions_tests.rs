@@ -17,6 +17,7 @@ const NATIVE_COMMANDS: &[&str] = &[
     "save_writing_project",
     "save_writing_section",
     "delete_writing_section",
+    "delete_writing_project",
     "import_writing_assets",
     "import_writing_fonts",
     "read_writing_asset",

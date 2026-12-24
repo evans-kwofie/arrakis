@@ -10,6 +10,8 @@ type Filter = "all" | "used" | "unused";
 type Props = {
   project: WritingProject;
   sections: WritingSection[];
+  canInsert: boolean;
+  onInsert: (asset: WritingAsset) => boolean;
   onChange: (changes: Partial<WritingProject>) => void;
 };
 
@@ -19,7 +21,7 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function WritingAssetsPanel({ project, sections, onChange }: Props) {
+export function WritingAssetsPanel({ project, sections, onChange, canInsert, onInsert }: Props) {
   const assets = project.assets ?? [];
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -77,6 +79,6 @@ export function WritingAssetsPanel({ project, sections, onChange }: Props) {
         <i className={used ? "used" : ""}>{project.coverAssetId === asset.id ? "Cover" : used ? "Used" : "Unused"}</i>
       </button>;
     })}</div>}
-    {selected && <footer><div><strong>{selected.name}</strong><small>{isUsed(selected) ? "Used in this book" : "Not used in the manuscript"}</small></div><button className={project.coverAssetId === selected.id ? "active" : ""} onClick={() => onChange({ coverAssetId: project.coverAssetId === selected.id ? undefined : selected.id })}>{project.coverAssetId === selected.id ? "Remove cover" : "Use as cover"}</button></footer>}
+    {selected && <footer><div><strong>{selected.name}</strong><small>{isUsed(selected) ? "Used in this book" : "Not used in the manuscript"}</small></div><div className="asset-actions"><button disabled={!canInsert} title={canInsert ? "Place this image at the cursor" : "Open a chapter or editable section first"} onClick={() => { setError(onInsert(selected) ? "" : "Place the cursor in the manuscript, then try inserting the image again."); }}>Insert into manuscript</button><button className={project.coverAssetId === selected.id ? "active" : ""} onClick={() => onChange({ coverAssetId: project.coverAssetId === selected.id ? undefined : selected.id })}>{project.coverAssetId === selected.id ? "Remove cover" : "Use as cover"}</button></div>{!canInsert && <small>Open a chapter or editable section to insert an image.</small>}</footer>}
   </div>;
 }

@@ -5,6 +5,8 @@ mod spotify;
 mod audio_focus;
 #[cfg(test)]
 mod permissions_tests;
+#[cfg(test)]
+mod writing_projects_tests;
 use serde_json::{json, Value};
 use std::{collections::HashSet, fs, path::{Path, PathBuf}, time::{SystemTime, UNIX_EPOCH}};
 use tauri::AppHandle;
@@ -211,6 +213,31 @@ fn list_writing_projects(app: AppHandle) -> Result<Vec<Value>, String> {
 }
 
 #[tauri::command]
+fn delete_writing_project(app: AppHandle, project_id: String) -> Result<(), String> {
+    delete_writing_project_at(&writing_root(&app)?, &project_id)
+}
+
+fn delete_writing_project_at(root: &Path, project_id: &str) -> Result<(), String> {
+    if !safe_writing_id(project_id) { return Err("Invalid project id".into()); }
+    let folder = root.join(project_id);
+    let metadata = match fs::symlink_metadata(&folder) {
+        Ok(value) => value,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let canonical_root = fs::canonicalize(root).map_err(|error| error.to_string())?;
+    let canonical_folder = fs::canonicalize(&folder).map_err(|error| error.to_string())?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() || canonical_folder.parent() != Some(canonical_root.as_path()) {
+        return Err("The project folder must be inside your project location, not a linked folder.".into());
+    }
+    let project = read_json_with_recovery(&folder.join("project.json"))?;
+    if project.get("id").and_then(Value::as_str) != Some(project_id) {
+        return Err("The project folder does not match this manuscript. Nothing was deleted.".into());
+    }
+    fs::remove_dir_all(folder).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 fn save_writing_project(app: AppHandle, project: Value) -> Result<(), String> {
     let id = project.get("id").and_then(Value::as_str).ok_or_else(|| "Project id is missing".to_string())?;
     if !safe_writing_id(id) { return Err("Invalid project id".to_string()); }
@@ -381,7 +408,7 @@ pub fn run() {
     );
 
     builder
-        .invoke_handler(tauri::generate_handler![audio_focus::external_audio_activity, lookup_system_dictionary, export_writing_document, writing_projects_path, set_writing_projects_path, list_writing_projects, save_writing_project, save_writing_section, delete_writing_section, import_writing_assets, import_writing_fonts, read_writing_asset, load_writing_project, spotify::spotify_status, spotify::spotify_connect, spotify::spotify_cancel, spotify::spotify_disconnect, spotify::spotify_access_token, spotify::spotify_playlists, spotify::spotify_play])
+        .invoke_handler(tauri::generate_handler![audio_focus::external_audio_activity, lookup_system_dictionary, export_writing_document, writing_projects_path, set_writing_projects_path, list_writing_projects, delete_writing_project, save_writing_project, save_writing_section, delete_writing_section, import_writing_assets, import_writing_fonts, read_writing_asset, load_writing_project, spotify::spotify_status, spotify::spotify_connect, spotify::spotify_cancel, spotify::spotify_disconnect, spotify::spotify_access_token, spotify::spotify_playlists, spotify::spotify_play])
         .setup(|_app| {
             // Build the configured main window here to handle window.open / target=_blank
             // from remote music embeds. Those frames remain outside our IPC capabilities.

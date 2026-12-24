@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { LoadedWritingProject, WritingAsset, WritingFont, WritingProject, WritingSection, WritingSectionKind, WritingTemplate } from "../writing/types";
+import { forgetStudioSection } from "../writing/studioPreferences";
 import { defaultWritingDesign } from "../writing/writingDesign";
 
 const PROJECTS_KEY = "arrakis-writing-projects-preview";
@@ -42,6 +43,23 @@ export async function saveWritingProject(project: WritingProject) {
   if (isTauri()) await invoke("save_writing_project", { project: saved });
   else localStorage.setItem(PROJECTS_KEY, JSON.stringify([saved, ...browserProjects().filter((item) => item.id !== saved.id)]));
   return saved;
+}
+
+export async function deleteWritingProject(projectId: string) {
+  if (isTauri()) await invoke("delete_writing_project", { projectId });
+  else {
+    const previousSections = localStorage.getItem(SECTIONS_KEY);
+    localStorage.setItem(SECTIONS_KEY, JSON.stringify(browserSections().filter((section) => section.projectId !== projectId)));
+    try {
+      localStorage.setItem(PROJECTS_KEY, JSON.stringify(browserProjects().filter((project) => project.id !== projectId)));
+    } catch (error) {
+      if (previousSections === null) localStorage.removeItem(SECTIONS_KEY);
+      else localStorage.setItem(SECTIONS_KEY, previousSections);
+      throw error;
+    }
+  }
+  try { forgetStudioSection(projectId); }
+  catch { /* Remembered cursor state must not turn a completed deletion into an error. */ }
 }
 
 export async function saveWritingSection(section: WritingSection) {

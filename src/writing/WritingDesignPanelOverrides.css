@@ -5,11 +5,11 @@
 
 .writing-design-panel .ui-select-trigger {
   height: 38px;
-  font-size: 11px;
+  font-size:13px;
 }
 
 .writing-design-panel .ui-select-menu {
-  font-size: 11px;
+  font-size:13px;
 }
 
 .writing-design-panel .design-field,
@@ -25,7 +25,7 @@
 .design-font-error {
   margin: 0;
   color: var(--ui-muted);
-  font-size: 10px;
+  font-size:12px;
   line-height: 1.5;
 }
 
@@ -39,7 +39,7 @@
 }
 
 .inspector-panel .writing-design-panel label > span {
-  font-size: 9px;
+  font-size:12px;
 }
 
 .inspector-panel .writing-design-panel .design-check {
@@ -73,7 +73,7 @@
   border-radius: 5px;
   color: var(--ui-text-secondary);
   background: transparent;
-  font: 500 11px/1 Georgia, serif;
+  font: 500 13px/1 Georgia, serif;
   cursor: pointer;
 }
 
@@ -130,7 +130,7 @@
   background: var(--ui-surface-raised);
   box-shadow: 0 7px 20px var(--ui-shadow);
   content: attr(data-tooltip);
-  font: 500 9px/1.2 Inter, sans-serif;
+  font: 500 12px/1.2 Inter, sans-serif;
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 4px);
@@ -228,7 +228,7 @@
 .new-style-config h3 {
   margin: 0;
   color: var(--ui-text-secondary);
-  font-size: 11px;
+  font-size:13px;
   font-weight: 600;
 }
 

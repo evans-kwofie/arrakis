@@ -46,6 +46,16 @@ export async function wordExport(manuscript: ExportManuscript): Promise<Blob> {
     const groups = new Set<string>();
     let firstParagraph = true;
     blocks.forEach((block) => {
+      if (block.kind === "image") {
+        const image = manuscript.images.get(block.assetId!)!;
+        const scale = Math.min(600 / image.width, 860 / image.height, 1);
+        paragraphs.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 180, after: 180 }, children: [new ImageRun({
+          type: "png", data: image.bytes,
+          transformation: { width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale)) },
+          altText: { title: block.alt ?? "", description: block.alt ?? "", name: "Manuscript image" },
+        })] }));
+        return;
+      }
       const fontSize = review ? 12 : style.fontSize * .75;
       const list = block.list;
       const reference = list ? `${anchor}-${list.group}` : undefined;

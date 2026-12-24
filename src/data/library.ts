@@ -1,11 +1,14 @@
 import { makeBook } from "foliate-js/view.js";
 import { BookCollection, BookRecord } from "../types/book";
+import { applyShelfOrder } from "./shelfOrder";
+import { deleteReadingPlansForBook } from "./readingPlans";
 
 const DB_NAME = "arrakis-library";
-const DB_VERSION = 3;
+const DB_VERSION = 5;
 const STORE = "books";
 const PROGRESS_STORE = "progress";
 const COLLECTIONS_STORE = "collections";
+const SETTINGS_STORE = "settings";
 const DEFAULT_COLLECTION_COLOR = "#a8734c";
 const SUPPORTED_BOOK_EXTENSIONS = new Set(["epub", "mobi", "azw", "azw3", "pdf"]);
 type ProgressRecord = { id: string; lastLocation?: string; lastReadAt?: number; finishedAt?: number; progress: number };
@@ -19,14 +22,22 @@ function openDatabase(): Promise<IDBDatabase> {
         const store = db.createObjectStore(STORE, { keyPath: "id" });
         store.createIndex("importedAt", "importedAt");
       }
+      const books = request.transaction!.objectStore(STORE);
+      // Non-unique because older libraries may already contain duplicate files.
+      if (!books.indexNames.contains("contentHash")) books.createIndex("contentHash", "contentHash");
+      if (!books.indexNames.contains("fileSize")) books.createIndex("fileSize", "fileSize");
       if (!db.objectStoreNames.contains(PROGRESS_STORE)) {
         db.createObjectStore(PROGRESS_STORE, { keyPath: "id" });
       }
       if (!db.objectStoreNames.contains(COLLECTIONS_STORE)) {
         db.createObjectStore(COLLECTIONS_STORE, { keyPath: "id" });
       }
+      if (!db.objectStoreNames.contains(SETTINGS_STORE)) db.createObjectStore(SETTINGS_STORE, { keyPath: "id" });
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      request.result.onversionchange = () => request.result.close();
+      resolve(request.result);
+    };
     request.onerror = () => reject(request.error);
   });
 }
@@ -44,20 +55,33 @@ export async function listBooks(): Promise<BookRecord[]> {
   const progressRows = await requestResult(
     db.transaction(PROGRESS_STORE).objectStore(PROGRESS_STORE).getAll(),
   ) as ProgressRecord[];
+  const order = await requestResult(db.transaction(SETTINGS_STORE).objectStore(SETTINGS_STORE).get("shelf-order")) as { ids: string[] } | undefined;
   db.close();
   const progressById = new Map(progressRows.map((item) => [item.id, item]));
   books = books.map((book) => ({ ...book, ...progressById.get(book.id) }));
   const owned = await Promise.all(books.map(ownStoredData));
   const repaired = await Promise.all(owned.map(repairMissingCover));
   books = await Promise.all(repaired.map(repairMissingMetadata));
-  return books.sort((a, b) => b.importedAt - a.importedAt);
+  return applyShelfOrder(books, order?.ids ?? []);
 }
 
+export type BookImportResult = { book: BookRecord; alreadyExists: boolean };
+
 export async function importBook(file: File): Promise<BookRecord> {
+  return (await importBookWithStatus(file)).book;
+}
+
+export async function importBookWithStatus(file: File): Promise<BookImportResult> {
   const extension = file.name.split(".").pop()?.toLocaleLowerCase() ?? "";
   if (!SUPPORTED_BOOK_EXTENSIONS.has(extension)) throw new Error("Unsupported book format");
   const bytes = await file.arrayBuffer();
-  if (extension === "pdf") return importPdf(file, bytes);
+  const contentHash = await hashBook(bytes);
+  let existing = await findOrInsertBook(contentHash);
+  if (existing) return existing;
+  await fingerprintLegacyBooks(bytes.byteLength);
+  existing = await findOrInsertBook(contentHash);
+  if (existing) return existing;
+  if (extension === "pdf") return importPdf(file, bytes, contentHash);
   const parsed = await makeBook(new File([bytes], file.name, { type: file.type || "application/epub+zip" }));
   try {
     const title = formatValue(parsed.metadata?.title) || file.name.replace(/\.[^.]+$/, "");
@@ -76,6 +100,7 @@ export async function importBook(file: File): Promise<BookRecord> {
       format: file.name.split(".").pop()?.toUpperCase() ?? "BOOK",
       file: bytes,
       fileSize: bytes.byteLength,
+      contentHash,
       cover: cover ?? undefined,
       coverType: coverBlob?.type,
       coverChecked: true,
@@ -83,16 +108,13 @@ export async function importBook(file: File): Promise<BookRecord> {
       importedAt: Date.now(),
       progress: 0,
     };
-    const db = await openDatabase();
-    await requestResult(db.transaction(STORE, "readwrite").objectStore(STORE).put(record));
-    db.close();
-    return record;
+    return (await findOrInsertBook(contentHash, record))!;
   } finally {
     parsed.destroy?.();
   }
 }
 
-async function importPdf(file: File, bytes: ArrayBuffer): Promise<BookRecord> {
+async function importPdf(file: File, bytes: ArrayBuffer, contentHash: string): Promise<BookImportResult> {
   const { loadPdf, pdfCover } = await import("../pdf/pdf");
   const loaded = await loadPdf(bytes);
   const { document } = loaded;
@@ -118,6 +140,7 @@ async function importPdf(file: File, bytes: ArrayBuffer): Promise<BookRecord> {
       format: "PDF",
       file: bytes,
       fileSize: bytes.byteLength,
+      contentHash,
       cover,
       coverType: coverBlob?.type,
       coverChecked: true,
@@ -125,13 +148,88 @@ async function importPdf(file: File, bytes: ArrayBuffer): Promise<BookRecord> {
       importedAt: Date.now(),
       progress: 0,
     };
-    const db = await openDatabase();
-    await requestResult(db.transaction(STORE, "readwrite").objectStore(STORE).put(record));
-    db.close();
-    return record;
+    return (await findOrInsertBook(contentHash, record))!;
   } finally {
     await loaded.destroy();
   }
+}
+
+async function hashBook(bytes: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function fingerprintLegacyBooks(fileSize: number) {
+  const db = await openDatabase();
+  try {
+    const candidates = await requestResult(db.transaction(STORE).objectStore(STORE).index("fileSize").getAll(fileSize)) as BookRecord[];
+    for (const book of candidates) {
+      if (book.contentHash) continue;
+      const bytes = book.file instanceof Blob ? await book.file.arrayBuffer() : book.file;
+      const contentHash = await hashBook(bytes);
+      // Hash outside the transaction, then update only the hash on the latest
+      // row so concurrent reviews, metadata repairs, and deletions are preserved.
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE, "readwrite");
+        tx.oncomplete = () => resolve();
+        tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("Could not identify the stored book"));
+        const store = tx.objectStore(STORE);
+        const request = store.get(book.id);
+        request.onsuccess = () => {
+          const current = request.result as BookRecord | undefined;
+          if (current && !current.contentHash) store.put({ ...current, contentHash });
+        };
+      });
+    }
+  } finally { db.close(); }
+}
+
+// Checking and inserting share one transaction, preventing simultaneous imports
+// in separate windows from creating two records for the same file.
+async function findOrInsertBook(contentHash: string, candidate?: BookRecord): Promise<BookImportResult | undefined> {
+  const db = await openDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction([STORE, PROGRESS_STORE], candidate ? "readwrite" : "readonly");
+      const matches: BookRecord[] = [];
+      let inserted = false;
+      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("Could not import the book"));
+      tx.oncomplete = () => {
+        // Reuse the most recently read copy when legacy duplicates exist. Keep
+        // every old record intact: its annotations and references may differ.
+        matches.sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0) || b.progress - a.progress || a.importedAt - b.importedAt || a.id.localeCompare(b.id));
+        resolve(matches[0] ? { book: matches[0], alreadyExists: !inserted } : undefined);
+      };
+      const store = tx.objectStore(STORE);
+      const request = store.index("contentHash").getAll(contentHash);
+      request.onsuccess = () => {
+        const books = request.result as BookRecord[];
+        if (!books.length && candidate) { store.add(candidate); matches.push(candidate); inserted = true; }
+        for (const book of books) {
+          const progress = tx.objectStore(PROGRESS_STORE).get(book.id);
+          progress.onsuccess = () => matches.push({ ...book, ...progress.result });
+        }
+      };
+    });
+  } finally { db.close(); }
+}
+
+async function saveBookRepair(id: string, fields: Partial<BookRecord>) {
+  const db = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("Could not repair the stored book"));
+      const store = tx.objectStore(STORE);
+      const request = store.get(id);
+      request.onsuccess = () => {
+        // Repairs can race fingerprinting or reviews during import. Never put
+        // the stale whole record back or resurrect a concurrently removed book.
+        if (request.result) store.put({ ...request.result, ...fields });
+      };
+    });
+  } finally { db.close(); }
 }
 
 async function ownStoredData(book: BookRecord): Promise<BookRecord> {
@@ -142,17 +240,14 @@ async function ownStoredData(book: BookRecord): Promise<BookRecord> {
     const file = fileNeedsMigration ? await (book.file as Blob).arrayBuffer() : book.file;
     const coverBlob = coverNeedsMigration ? book.cover as Blob : undefined;
     const cover = coverBlob ? await coverBlob.arrayBuffer() : book.cover;
-    const migrated = {
-      ...book,
+    const fields = {
       file,
       fileSize: dataSize(file),
       cover,
       coverType: coverBlob?.type || book.coverType,
     };
-    const db = await openDatabase();
-    await requestResult(db.transaction(STORE, "readwrite").objectStore(STORE).put(migrated));
-    db.close();
-    return migrated;
+    await saveBookRepair(book.id, fields);
+    return { ...book, ...fields };
   } catch (cause) {
     console.warn("Could not migrate legacy book data into app-owned storage", cause);
     return book;
@@ -167,11 +262,9 @@ async function repairMissingCover(book: BookRecord): Promise<BookRecord> {
     parsed = await makeBook(file);
     const coverBlob = await parsed.getCover?.() ?? undefined;
     const cover = coverBlob ? await coverBlob.arrayBuffer() : undefined;
-    const repaired = { ...book, cover, coverType: coverBlob?.type, coverChecked: true };
-    const db = await openDatabase();
-    await requestResult(db.transaction(STORE, "readwrite").objectStore(STORE).put(repaired));
-    db.close();
-    return repaired;
+    const fields = { cover, coverType: coverBlob?.type, coverChecked: true };
+    await saveBookRepair(book.id, fields);
+    return { ...book, ...fields };
   } catch (cause) {
     console.warn("Could not restore cover artwork", cause);
     return book;
@@ -186,17 +279,14 @@ async function repairMissingMetadata(book: BookRecord): Promise<BookRecord> {
   try {
     parsed = await makeBook(new File([book.file], book.filename, { type: mimeFor(book.filename) }));
     const authors = formatList(parsed.metadata?.author);
-    const repaired = {
-      ...book,
+    const fields = {
       author: authors.join(", ") || book.author,
       authors: authors.length ? authors : [book.author],
       ...metadataFields(parsed.metadata),
       metadataChecked: true,
     };
-    const db = await openDatabase();
-    await requestResult(db.transaction(STORE, "readwrite").objectStore(STORE).put(repaired));
-    db.close();
-    return repaired;
+    await saveBookRepair(book.id, fields);
+    return { ...book, ...fields };
   } catch (cause) {
     console.warn("Could not recover book metadata", cause);
     return book;
@@ -284,23 +374,45 @@ export async function deleteCollection(id: string) {
 
 export async function removeBook(id: string) {
   const db = await openDatabase();
-  const collections = await requestResult(
-    db.transaction(COLLECTIONS_STORE).objectStore(COLLECTIONS_STORE).getAll(),
-  ) as BookCollection[];
-  const transaction = db.transaction([STORE, PROGRESS_STORE, COLLECTIONS_STORE], "readwrite");
-  const requests: Array<Promise<unknown>> = [
-    requestResult(transaction.objectStore(STORE).delete(id)),
-    requestResult(transaction.objectStore(PROGRESS_STORE).delete(id)),
-  ];
-  for (const collection of collections) {
-    if (!collection.bookIds.includes(id)) continue;
-    requests.push(requestResult(transaction.objectStore(COLLECTIONS_STORE).put({
-      ...collection,
-      bookIds: collection.bookIds.filter((bookId) => bookId !== id),
-    })));
-  }
-  await Promise.all(requests);
-  db.close();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([STORE, PROGRESS_STORE, COLLECTIONS_STORE, SETTINGS_STORE], "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("The book could not be deleted."));
+      tx.objectStore(STORE).delete(id);
+      tx.objectStore(PROGRESS_STORE).delete(id);
+      const collections = tx.objectStore(COLLECTIONS_STORE);
+      const request = collections.getAll();
+      request.onsuccess = () => {
+        for (const collection of request.result as BookCollection[]) {
+          if (collection.bookIds.includes(id)) collections.put({ ...collection, bookIds: collection.bookIds.filter(bookId => bookId !== id) });
+        }
+      };
+      const settings = tx.objectStore(SETTINGS_STORE);
+      const order = settings.get("shelf-order");
+      order.onsuccess = () => {
+        if (order.result) settings.put({ ...order.result, ids: order.result.ids.filter((bookId: string) => bookId !== id) });
+      };
+    });
+  } finally { db.close(); }
+  // The original file on disk is never touched. These are Arrakis's local notes
+  // and future reminders; reading history and saved vocabulary remain intact.
+  try {
+    localStorage.removeItem(`arrakis-marks-${id}`);
+    deleteReadingPlansForBook(id);
+  } catch (error) { console.warn("Could not clean up the deleted book's local notes or reminders", error); }
+}
+
+export async function saveShelfOrder(ids: string[]) {
+  const db = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(SETTINGS_STORE, "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("The shelf order could not be saved."));
+      tx.objectStore(SETTINGS_STORE).put({ id: "shelf-order", ids: [...new Set(ids)] });
+    });
+  } finally { db.close(); }
 }
 
 function dataSize(data: ArrayBuffer | Blob) {

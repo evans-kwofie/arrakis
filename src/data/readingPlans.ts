@@ -63,6 +63,10 @@ export function deleteReadingPlan(id: string) {
   save(listReadingPlans().filter((plan) => plan.id !== id));
 }
 
+export function deleteReadingPlansForBook(bookId: string) {
+  save(listReadingPlans().filter(plan => plan.bookId !== bookId));
+}
+
 export function planStart(plan: Pick<ReadingPlan, "date" | "time">) {
   return new Date(`${plan.date}T${plan.time}:00`).getTime();
 }

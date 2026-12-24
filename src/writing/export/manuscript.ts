@@ -13,19 +13,22 @@ export type ExportOptions = {
 };
 export type ExportRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; code?: boolean; href?: string };
 export type ExportBlock = {
-  kind: "paragraph" | "heading" | "quote" | "code" | "rule";
+  kind: "paragraph" | "heading" | "quote" | "code" | "rule" | "image";
+  assetId?: string;
+  alt?: string;
   runs: ExportRun[];
   level?: number;
   list?: { ordered: boolean; depth: number; index: number; group: string; start: number };
 };
-export type ExportCover = { dataUrl: string; bytes: Uint8Array; width: number; height: number };
+export type ExportImage = { dataUrl: string; bytes: Uint8Array; width: number; height: number };
 export type ExportSection = { section: WritingSection; anchor: string; heading: boolean; blocks: ExportBlock[]; style: WritingTextStyle };
 export type ExportManuscript = {
   project: WritingProject;
   options: ExportOptions;
   sections: ExportSection[];
   entries: ExportSection[];
-  cover?: ExportCover;
+  cover?: ExportImage;
+  images: Map<string, ExportImage>;
 };
 
 export const exportFormats = {
@@ -57,7 +60,11 @@ function inline(node: WritingContent): ExportRun[] {
 export function exportBlocks(content: WritingContent): ExportBlock[] {
   let group = 0;
   function visit(node: WritingContent, depth = 0, quote = false): ExportBlock[] {
-    if (node.type === "image" || node.type === "table") throw new Error(`Export does not yet support ${node.type === "image" ? "inline images" : "tables"}. Your manuscript has not been changed.`);
+    if (node.type === "table") throw new Error("Export does not yet support tables. Your manuscript has not been changed.");
+    if (node.type === "image") {
+      if (typeof node.attrs?.assetId !== "string" || !node.attrs.assetId) throw new Error("An image in the manuscript is missing its project asset. Add it again before exporting.");
+      return [{ kind: "image", runs: [], assetId: node.attrs.assetId, alt: String(node.attrs.alt ?? "") }];
+    }
     if (node.type === "bulletList" || node.type === "orderedList") {
       const ordered = node.type === "orderedList";
       const start = Math.max(1, Number(node.attrs?.start) || 1);
@@ -85,19 +92,20 @@ export function exportFontName(style: WritingTextStyle, project: WritingProject)
     : writingFontOptions.find((font) => font.value === style.fontFamily)?.label ?? "Georgia";
 }
 
-async function coverImage(project: WritingProject): Promise<ExportCover> {
-  const asset = project.assets?.find((item) => item.id === project.coverAssetId);
-  if (!asset) throw new Error("Choose a cover in Images and assets before including it in your export.");
+async function assetImage(project: WritingProject, assetId: string | undefined): Promise<ExportImage> {
+  const asset = project.assets?.find((item) => item.id === assetId);
+  if (!asset) throw new Error("An image used in this export is missing. Add it again from Images and assets.");
   const url = await writingAssetDataUrl(project.id, asset);
   const image = new Image();
   image.src = url;
-  await image.decode();
+  try { await image.decode(); }
+  catch { throw new Error(`Could not open the image “${asset.name}” for export. Add it again from Images and assets.`); }
   const scale = Math.min(1, 2400 / Math.max(image.naturalWidth, image.naturalHeight));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
   canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("Could not prepare the cover image.");
+  if (!context) throw new Error("Could not prepare the image.");
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   const dataUrl = canvas.toDataURL("image/png");
   const bytes = Uint8Array.from(atob(dataUrl.split(",")[1]), (c) => c.charCodeAt(0));
@@ -116,7 +124,12 @@ export async function prepareManuscript(project: WritingProject, allSections: Wr
   const frontMatter = new Set(["title-page", "half-title", "copyright", "dedication", "epigraph"]);
   const sections = selected.map((section, index) => ({ section, anchor: `section_${index + 1}`, heading: !frontMatter.has(section.kind), blocks: exportBlocks(section.content), style: sectionTextStyle(project, section) }));
   const included = new Set(contentsEntries(selected).map((section) => section.id));
-  return { project, options, sections, entries: sections.filter(({ section }) => included.has(section.id)), cover: options.includeCover ? await coverImage(project) : undefined };
+  const imageIds = new Set(sections.filter(({ section }) => section.kind !== "contents").flatMap(({ blocks }) => blocks.filter((block) => block.kind === "image").map((block) => block.assetId!)));
+  const images = new Map<string, ExportImage>();
+  // Decode sequentially to avoid holding several full-resolution canvases at once.
+  for (const id of imageIds) images.set(id, await assetImage(project, id));
+  const cover = options.includeCover ? images.get(project.coverAssetId ?? "") ?? await assetImage(project, project.coverAssetId) : undefined;
+  return { project, options, sections, images, entries: sections.filter(({ section }) => included.has(section.id)), cover };
 }
 
 export function displayText(text: string, style: WritingTextStyle, review: boolean) {

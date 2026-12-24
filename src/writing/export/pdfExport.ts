@@ -37,6 +37,11 @@ export async function pdfExport(manuscript: ExportManuscript): Promise<Blob> {
     }
     let firstParagraph = true;
     for (const block of item.blocks) {
+      if (block.kind === "image") {
+        const image = manuscript.images.get(block.assetId!)!;
+        content.push({ image: image.dataUrl, fit: [Math.min(451, image.width * .75), Math.min(660, image.height * .75)], alignment: "center", margin: [0, 12, 0, 12] });
+        continue;
+      }
       if (block.kind === "rule") { content.push({ canvas: [{ type: "line", x1: 0, y1: 0, x2: 451, y2: 0, lineWidth: .5, lineColor: "#999999" }], margin: [0, 8, 0, 12] }); continue; }
       const text: ContentText[] = block.runs.map((run) => ({
         text: displayText(run.text, style, review),

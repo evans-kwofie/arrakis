@@ -7,8 +7,8 @@ import { displayText, exportFormats, safeLink, type ExportManuscript, type Expor
 function xml(value: unknown): string {
   return String(value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
 }
-function contentHtml(node: WritingContent): string {
-  const children = () => (node.content ?? []).map(contentHtml).join("");
+function contentHtml(node: WritingContent, imagePaths: Map<string, string>): string {
+  const children = () => (node.content ?? []).map((child) => contentHtml(child, imagePaths)).join("");
   if (node.type === "text") {
     let text = xml(node.text);
     for (const mark of node.marks ?? []) {
@@ -20,6 +20,11 @@ function contentHtml(node: WritingContent): string {
     return text;
   }
   switch (node.type) {
+    case "image": {
+      const path = imagePaths.get(String(node.attrs?.assetId));
+      if (!path) throw new Error("An image is missing from the EPUB export.");
+      return `<figure><img src="${xml(path)}" alt="${xml(node.attrs?.alt)}" /></figure>`;
+    }
     case "hardBreak": return "<br />";
     case "paragraph": return `<p>${children() || "<br />"}</p>`;
     case "heading": { const level = Math.min(6, Math.max(2, Number(node.attrs?.level) || 2)); return `<h${level}>${children()}</h${level}>`; }
@@ -42,7 +47,14 @@ export async function epubExport(manuscript: ExportManuscript): Promise<Blob> {
   files["META-INF/container.xml"] = strToU8('<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml" /></rootfiles></container>');
   const manifest: string[] = ['<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />', '<item id="css" href="styles.css" media-type="text/css" />'];
   const spine: string[] = [];
-  let css = 'body{margin:5%;color:#111;background:#fff;font-family:serif}h1,h2,h3{line-height:1.2;break-after:avoid}p{orphans:2;widows:2}a{color:inherit}blockquote{margin:1.5em}pre{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%;height:auto}.cover{text-align:center}.cover img{max-height:95vh}.contents ol{list-style:none;padding:0}.contents li{margin:1em 0}.section-title{text-indent:0}.contents a{text-decoration:none}';
+  const imagePaths = new Map<string, string>();
+  for (const [id, image] of manuscript.images) {
+    const name = `images/image-${imagePaths.size + 1}.png`;
+    imagePaths.set(id, name);
+    files[`EPUB/${name}`] = image.bytes;
+    manifest.push(`<item id="image-${imagePaths.size}" href="${name}" media-type="image/png" />`);
+  }
+  let css = 'body{margin:5%;color:#111;background:#fff;font-family:serif}h1,h2,h3{line-height:1.2;break-after:avoid}p{orphans:2;widows:2}a{color:inherit}blockquote{margin:1.5em}pre{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%;height:auto}figure{margin:1.25em 0;text-align:center;text-indent:0;break-inside:avoid}.cover{text-align:center}.cover img{max-height:95vh}.contents ol{list-style:none;padding:0}.contents li{margin:1em 0}.section-title{text-indent:0}.contents a{text-decoration:none}';
   if (!review) {
     const usedFonts = new Set(sections.map(({ style }) => style.fontFamily === "custom" ? style.fontAssetId : undefined));
     for (const [index, font] of (project.fonts ?? []).filter((font) => usedFonts.has(font.id)).entries()) {
@@ -68,7 +80,7 @@ export async function epubExport(manuscript: ExportManuscript): Promise<Blob> {
     const { section, anchor, style, heading } = item;
     const body = section.kind === "contents"
       ? `<section class="contents" epub:type="toc"><h1>${xml(section.title)}</h1>${links(entries)}</section>`
-      : `${heading ? `<h1 class="section-title">${xml(displayText(section.title, style, review))}</h1>` : ""}${contentHtml(section.content)}`;
+      : `${heading ? `<h1 class="section-title">${xml(displayText(section.title, style, review))}</h1>` : ""}${contentHtml(section.content, imagePaths)}`;
     files[`EPUB/${anchor}.xhtml`] = strToU8(page(section.title, `<section id="${anchor}">${body}</section>`, anchor));
     manifest.push(`<item id="${anchor}" href="${anchor}.xhtml" media-type="application/xhtml+xml" />`);
     spine.push(`<itemref idref="${anchor}" />`);

@@ -1,22 +1,20 @@
 import { ChangeEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
 import "./App.css";
 import "./LongTitles.css";
-import { createCollection, deleteCollection, importBook, listBooks, listCollections, saveCollection, updateBookFinishedAt, updateBookProgress, updateBookReview } from "./data/library";
+import { createCollection, deleteCollection, importBookWithStatus, listBooks, listCollections, removeBook, saveShelfOrder, saveCollection, updateBookFinishedAt, updateBookProgress, updateBookReview } from "./data/library";
+import { reorderVisibleBooks } from "./data/shelfOrder";
 import { BookCollection, BookRecord } from "./types/book";
 import { FoliateReader } from "./reader/FoliateReader";
 import { Library } from "./library/Library";
 import { NewCollection } from "./library/CollectionCreator";
 import { recordReadingActivity } from "./data/readingActivity";
 import { checkReadingReminders } from "./data/readingReminders";
-import { needsBookOpening, saveBookOpening } from "./data/bookOpening";
-import { BookOpening } from "./reader/BookOpening";
 import { AppUpdater } from "./updater/AppUpdater";
 import { BookReviewDialog } from "./library/BookReviewDialog";
 
 type Screen =
   | { name: "library" }
-  | { name: "opening"; book: BookRecord }
-  | { name: "reader"; book: BookRecord; openRadio?: boolean }
+  | { name: "reader"; book: BookRecord }
   | { name: "writing-projects" }
   | { name: "writing-studio"; projectId: string };
 
@@ -31,6 +29,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string>();
+  const [importNotice, setImportNotice] = useState<string>();
   const [reviewBook, setReviewBook] = useState<BookRecord>();
   const fileInput = useRef<HTMLInputElement>(null);
   const pendingCollectionId = useRef<string | undefined>(undefined);
@@ -64,10 +63,17 @@ function App() {
     if (!files.length) return;
     setImporting(true);
     setError(undefined);
+    setImportNotice(undefined);
+    const imported: BookRecord[] = [];
+    const duplicates = new Map<string, BookRecord>();
+    let added = 0;
     try {
-      const imported: BookRecord[] = [];
-      for (const file of files) imported.push(await importBook(file));
-      setBooks((current) => [...imported, ...current]);
+      for (const file of files) {
+        const result = await importBookWithStatus(file);
+        imported.push(result.book);
+        if (result.alreadyExists) duplicates.set(result.book.id, result.book);
+        else added++;
+      }
       if (collectionId) {
         const collection = collections.find((item) => item.id === collectionId);
         if (collection) {
@@ -80,6 +86,19 @@ function App() {
       console.error(cause);
       setError("That book could not be imported. It may be damaged or unsupported.");
     } finally {
+      if (duplicates.size) {
+        const message = duplicates.size === 1
+          ? `“${[...duplicates.values()][0].title}” is already in your library. Your reading progress has been kept.`
+          : `${duplicates.size} books are already in your library. Their reading progress has been kept.`;
+        setImportNotice(`${added ? `Added ${added} new ${added === 1 ? "book" : "books"}. ` : ""}${message}`);
+      }
+      // Re-imports return the original ID. Merge instead of adding a second
+      // card, including successful files before a later file in a batch fails.
+      if (imported.length) setBooks((current) => {
+        const incoming = new Map(imported.map(book => [book.id, book]));
+        const existing = new Set(current.map(book => book.id));
+        return [...[...incoming.values()].filter(book => !existing.has(book.id)).sort((a, b) => b.importedAt - a.importedAt), ...current.map(book => incoming.get(book.id) ?? book)];
+      });
       setImporting(false);
     }
   }
@@ -104,6 +123,20 @@ function App() {
   async function handleDeleteCollection(id: string) {
     await deleteCollection(id);
     setCollections((current) => current.filter((collection) => collection.id !== id));
+  }
+
+  async function handleDeleteBook(id: string) {
+    await removeBook(id);
+    setBooks(current => current.filter(book => book.id !== id));
+    setCollections(current => current.map(collection => ({ ...collection, bookIds: collection.bookIds.filter(bookId => bookId !== id) })));
+    setReviewBook(current => current?.id === id ? undefined : current);
+    setImportNotice(undefined);
+  }
+
+  async function handleReorderBooks(ids: string[]) {
+    const ordered = reorderVisibleBooks(books, ids);
+    await saveShelfOrder(ordered.map(book => book.id));
+    setBooks(current => reorderVisibleBooks(current, ids));
   }
 
   async function handleProgress(id: string, location: string, progress: number) {
@@ -162,20 +195,15 @@ function App() {
 
   function openBook(book: BookRecord, location?: string) {
     const requestedBook = location ? { ...book, lastLocation: location } : book;
-    setScreen(needsBookOpening(book, location) ? { name: "opening", book } : { name: "reader", book: requestedBook });
+    setScreen({ name: "reader", book: requestedBook });
   }
-
-  if (screen.name === "opening") return <><AppUpdater />{reviewDialog}<BookOpening book={screen.book} onBack={() => setScreen({ name: "library" })} onBegin={({ genre, intention, pace, atmosphere }) => {
-    saveBookOpening({ bookId: screen.book.id, genre, intention, pace, atmosphere });
-    setScreen({ name: "reader", book: screen.book, openRadio: atmosphere === "radio" });
-  }} /></>;
 
   if (screen.name === "reader") {
-    if (screen.book.format === "PDF") return <><AppUpdater />{reviewDialog}<Suspense fallback={<main className="reader-loading-shell">Opening PDF…</main>}><PdfReader book={screen.book} initialRadioOpen={screen.openRadio} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onReview={() => openReview(screen.book.id)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></Suspense></>;
-    return <><AppUpdater />{reviewDialog}<FoliateReader book={screen.book} collections={collections} initialRadioOpen={screen.openRadio} onToggleCollection={handleToggleCollection} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onReview={() => openReview(screen.book.id)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></>;
+    if (screen.book.format === "PDF") return <><AppUpdater />{reviewDialog}<Suspense fallback={<main className="reader-loading-shell">Opening PDF…</main>}><PdfReader book={screen.book} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onReview={() => openReview(screen.book.id)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></Suspense></>;
+    return <><AppUpdater />{reviewDialog}<FoliateReader book={screen.book} collections={collections} onToggleCollection={handleToggleCollection} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onReview={() => openReview(screen.book.id)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></>;
   }
 
-  return <><AppUpdater />{reviewDialog}<Library books={books} collections={collections} loading={loading} importing={importing} error={error} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={openBook} onWriting={() => setScreen({ name: "writing-projects" })} onCreateCollection={handleCreateCollection} onDeleteCollection={handleDeleteCollection} /></>;
+  return <><AppUpdater />{reviewDialog}<Library books={books} collections={collections} loading={loading} importing={importing} error={error} importNotice={importNotice} onDismissImportNotice={() => setImportNotice(undefined)} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={openBook} onWriting={() => setScreen({ name: "writing-projects" })} onCreateCollection={handleCreateCollection} onDeleteCollection={handleDeleteCollection} onDeleteBook={handleDeleteBook} onReorderBooks={handleReorderBooks} /></>;
 }
 
 export default App;

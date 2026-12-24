@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Editor } from "@tiptap/react";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/icons/ArrowLeft";
 import { BookOpenTextIcon } from "@phosphor-icons/react/dist/icons/BookOpenText";
 import { FileTextIcon } from "@phosphor-icons/react/dist/icons/FileText";
@@ -34,6 +35,8 @@ type Inspector = "book" | "section" | "assets" | "design" | "settings" | "export
 type SaveState = "saved" | "saving" | "error";
 
 export function WritingStudio({ projectId, onBack }: Props) {
+  const manuscriptEditor = useRef<Editor | null>(null);
+  const onEditorReady = useCallback((editor: Editor | null) => { manuscriptEditor.current = editor; }, []);
   const [preferences, setPreferences] = useState(readStudioPreferences);
   const preferencesRef = useRef(preferences);
   preferencesRef.current = preferences;
@@ -274,7 +277,7 @@ export function WritingStudio({ projectId, onBack }: Props) {
     if (!sections.some((section) => section.id === id)) return;
     void flushSection();
     selectSection(id);
-    setInspector("section");
+    setInspector((current) => current === "assets" ? "assets" : "section");
   }
 
   function toggleFocusMode() {
@@ -299,7 +302,7 @@ export function WritingStudio({ projectId, onBack }: Props) {
         <footer><span>{preferences.showWordCounts && <>{project.sections.reduce((total, section) => total + (section.wordCount ?? 0), 0).toLocaleString()} words</>}</span><button onClick={() => setPickerOpen(true)}><PlusIcon size={13} /> New section</button></footer>
       </aside>}
       <section className="studio-workspace">
-        {selected ? <><header className="studio-section-heading"><div><small>{selected.kind.replace(/-/g, " ").toUpperCase()}</small><h1>{selected.title}</h1></div><span>{selected.kind === "contents" ? "Automatically generated" : `${preferences.showWordCounts ? `${selected.wordCount ?? 0} words · ` : ""}${selected.status}`}</span></header><div className="studio-section-body" id={`section-${selected.id}`}>{selected.kind === "contents" ? <ContentsPage key={selected.id} project={project} section={selected} sections={sections} onNavigate={openSection} onSectionChange={queueSection} /> : <ManuscriptEditor key={selected.id} preferences={preferences} project={project} section={selected} onChange={changeContent} />}</div></> : <div className="studio-no-section">
+        {selected ? <><header className="studio-section-heading"><div><small>{selected.kind.replace(/-/g, " ").toUpperCase()}</small><h1>{selected.title}</h1></div><span>{selected.kind === "contents" ? "Automatically generated" : `${preferences.showWordCounts ? `${selected.wordCount ?? 0} words · ` : ""}${selected.status}`}</span></header><div className="studio-section-body" id={`section-${selected.id}`}>{selected.kind === "contents" ? <ContentsPage key={selected.id} project={project} section={selected} sections={sections} onNavigate={openSection} onSectionChange={queueSection} /> : <ManuscriptEditor key={selected.id} preferences={preferences} project={project} section={selected} onChange={changeContent} onEditorReady={onEditorReady} onOpenImages={() => { setInspector("assets"); changeSidebarVisibility(binderOpen, true); }} />}</div></> : <div className="studio-no-section">
           <div className="studio-empty-content">
             <div className="studio-empty-mark" aria-hidden="true"><span><FileTextIcon size={34} weight="light" /></span></div>
             <small>YOUR MANUSCRIPT</small>
@@ -310,7 +313,7 @@ export function WritingStudio({ projectId, onBack }: Props) {
         </div>}
       </section>
       {inspectorOpen && <aside className="studio-inspector">
-        <div className="inspector-panel">{inspector === "export" ? <WritingExportPanel project={project} sections={sections} /> : inspector === "settings" ? <StudioSettings preferences={preferences} onChange={changePreferences} preferenceError={preferenceError} storagePath={storagePath} projectId={projectId} saveState={saveState} /> : inspector === "book" ? <BookInspector project={project} onChange={queueProject} onOpenAssets={() => setInspector("assets")} /> : inspector === "assets" ? <WritingAssetsPanel project={project} sections={sections} onChange={queueProject} /> : inspector === "design" && selected ? <WritingDesignPanel project={project} section={selected} onProjectChange={queueProject} onSectionChange={queueSection} /> : selected ? <SectionInspector section={selected} sections={sections} onChange={queueSection} onDelete={() => void deleteSection(selected)} /> : null}</div>
+        <div className="inspector-panel">{inspector === "export" ? <WritingExportPanel project={project} sections={sections} /> : inspector === "settings" ? <StudioSettings preferences={preferences} onChange={changePreferences} preferenceError={preferenceError} storagePath={storagePath} projectId={projectId} saveState={saveState} /> : inspector === "book" ? <BookInspector project={project} onChange={queueProject} onOpenAssets={() => setInspector("assets")} /> : inspector === "assets" ? <WritingAssetsPanel project={project} sections={sections} onChange={queueProject} canInsert={!!selected && selected.kind !== "contents"} onInsert={(asset) => manuscriptEditor.current?.chain().focus().insertContent({ type: "image", attrs: { assetId: asset.id, alt: asset.name.replace(/\.[^.]+$/, "") } }).run() ?? false} /> : inspector === "design" && selected ? <WritingDesignPanel project={project} section={selected} onProjectChange={queueProject} onSectionChange={queueSection} /> : selected ? <SectionInspector section={selected} sections={sections} onChange={queueSection} onDelete={() => void deleteSection(selected)} /> : null}</div>
         <nav aria-label="Inspector"><button className={inspector === "design" ? "selected" : ""} onClick={() => setInspector("design")} aria-label="Typography and layout" data-tooltip="Typography and layout"><TextAaIcon size={19} /></button><button className={inspector === "book" ? "selected" : ""} onClick={() => setInspector("book")} aria-label="Publication details" data-tooltip="Publication details"><BookOpenTextIcon size={19} /></button><button className={inspector === "section" ? "selected" : ""} onClick={() => setInspector("section")} aria-label="Section settings" data-tooltip="Section settings"><FileTextIcon size={19} /></button><button className={inspector === "assets" ? "selected" : ""} onClick={() => setInspector("assets")} aria-label="Images and assets" data-tooltip="Images and assets"><ImageIcon size={19} /></button><button className={inspector === "export" ? "selected" : ""} onClick={() => setInspector("export")} aria-label="Export manuscript" data-tooltip="Export manuscript"><ExportIcon size={19} /></button><button className={inspector === "settings" ? "selected" : ""} onClick={() => setInspector("settings")} aria-label="Studio settings" data-tooltip="Studio settings"><GearSixIcon size={19} /></button></nav>
       </aside>}
     </div>

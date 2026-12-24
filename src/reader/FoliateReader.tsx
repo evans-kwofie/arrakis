@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/icons/MagnifyingGlass";
 import { FolderSimplePlusIcon } from "@phosphor-icons/react/dist/icons/FolderSimplePlus";
 import "foliate-js/view.js";
 import { Overlayer } from "foliate-js/overlayer.js";
@@ -17,8 +18,11 @@ import { PageTurnSoundLevel, PageTurnSoundPlayer } from "./pageTurnSound";
 import { fitFixedLayoutSection } from "./fixedLayoutSection";
 import { FinishedBookAction } from "./FinishedBookAction";
 import { BookSearchPanel, BookSearchResult } from "./BookSearchPanel";
+import { attachPageSwipe } from "./pageSwipe";
+import { SemanticSearch, semanticPassages, type SemanticPassage } from "./semanticSearch";
+import { BookSearchMode, SEARCH_RESULT_LIMIT, createBookMatcher, searchExcerpt, searchableDocument } from "./bookSearch";
 
-type Props = { book: BookRecord; collections: BookCollection[]; initialRadioOpen?: boolean; onToggleCollection: (collectionId: string, bookId: string) => Promise<void>; onFinished: (finishedAt?: number) => Promise<void>; onReview: () => void; onClose: () => void; onProgress: (location: string, progress: number) => void };
+type Props = { book: BookRecord; collections: BookCollection[]; onToggleCollection: (collectionId: string, bookId: string) => Promise<void>; onFinished: (finishedAt?: number) => Promise<void>; onReview: () => void; onClose: () => void; onProgress: (location: string, progress: number) => void };
 type ReaderTheme = "paper" | "sepia" | "night";
 type ReaderFont = "literary" | "modern" | "classic";
 type ReaderLayout = "single" | "spread";
@@ -79,6 +83,18 @@ function readStored<T>(key: string, fallback: T): T {
   catch { return fallback; }
 }
 
+const DEFAULTS_KEY = "arrakis-reader-defaults";
+const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof ReaderSettingsState)[];
+
+function sameSettings(a: ReaderSettingsState, b: ReaderSettingsState) {
+  return SETTING_KEYS.every((key) => a[key] === b[key]);
+}
+
+// The reader's own defaults fill in any setting added after the user saved theirs.
+function readDefaultSettings(): ReaderSettingsState {
+  return { ...DEFAULT_SETTINGS, ...readStored<Partial<ReaderSettingsState>>(DEFAULTS_KEY, {}) };
+}
+
 function findTocItem(items: TocItem[], predicate: (item: TocItem) => boolean): TocItem | undefined {
   for (const item of items) {
     if (predicate(item)) return item;
@@ -87,7 +103,7 @@ function findTocItem(items: TocItem[], predicate: (item: TocItem) => boolean): T
   }
 }
 
-export function FoliateReader({ book, collections, initialRadioOpen = false, onToggleCollection, onFinished, onReview, onClose, onProgress }: Props) {
+export function FoliateReader({ book, collections, onToggleCollection, onFinished, onReview, onClose, onProgress }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<FoliateViewElement | undefined>(undefined);
   const onProgressRef = useRef(onProgress);
@@ -100,6 +116,7 @@ export function FoliateReader({ book, collections, initialRadioOpen = false, onT
   const fixedSectionFit = useRef<{ dispose: () => void } | undefined>(undefined);
   const marksRef = useRef<ReaderMark[]>([]);
   const searchRun = useRef(0);
+  const semanticSearch = useRef<SemanticSearch | undefined>(undefined);
   const settingsKey = "arrakis-reader-settings";
   const [settings, setSettings] = useState<ReaderSettingsState>(() => ({ ...DEFAULT_SETTINGS, ...readStored<Partial<ReaderSettingsState>>(settingsKey, {}) }));
   const settingsRef = useRef(settings);
@@ -107,7 +124,7 @@ export function FoliateReader({ book, collections, initialRadioOpen = false, onT
   const [toc, setToc] = useState<TocItem[]>([]);
   const [tocOpen, setTocOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [radioOpen, setRadioOpen] = useState(initialRadioOpen);
+  const [radioOpen, setRadioOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [narrationOpen, setNarrationOpen] = useState(false);
   const [dictionaryOpen, setDictionaryOpen] = useState(false);
@@ -126,10 +143,18 @@ export function FoliateReader({ book, collections, initialRadioOpen = false, onT
   const [fixedSection, setFixedSection] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchMode, setSearchMode] = useState<BookSearchMode>("exact");
+  const [searchError, setSearchError] = useState<string>();
+  const [searchStatus, setSearchStatus] = useState("");
+  const [searchRetry, setSearchRetry] = useState(0);
+
+  const [searchReady, setSearchReady] = useState(false);
   const [searchResults, setSearchResults] = useState<BookSearchResult[]>([]);
-  const [searchActive, setSearchActive] = useState(-1);
+  const [searchSelected, setSearchSelected] = useState<string>();
   const [searching, setSearching] = useState(false);
   const [searchProgress, setSearchProgress] = useState(0);
+
+  useEffect(() => () => { semanticSearch.current?.dispose(); semanticSearch.current = undefined; }, [book.id]);
   const narration = useSystemNarration(view, book.languages?.[0]);
 
   useEffect(() => { onProgressRef.current = onProgress; }, [onProgress]);
@@ -163,6 +188,7 @@ export function FoliateReader({ book, collections, initialRadioOpen = false, onT
       }
       const target = event.target as HTMLElement | null;
       if (target?.matches("input, textarea, select") || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === " " && target?.closest("button")) return;
       if (event.key === "ArrowRight" || event.key === "PageDown" || (event.key === " " && !event.shiftKey)) {
         event.preventDefault();
         turnPage("next");
@@ -176,20 +202,19 @@ export function FoliateReader({ book, collections, initialRadioOpen = false, onT
   }, []);
 
   useEffect(() => {
-    if (!searchOpen) return;
-    const query = searchQuery.trim();
     const run = ++searchRun.current;
-    if (query.length < 2) {
-      view.current?.clearSearch();
-      setSearchResults([]);
-      setSearchActive(-1);
-      setSearching(false);
-      setSearchProgress(0);
-      return;
-    }
+    setSearchError(undefined);
+    setSearchStatus(searchMode === "deep" ? "Reading the book’s passages…" : "Searching the whole book…");
+    setSearchResults([]);
+    setSearchSelected(undefined);
+    setSearchProgress(0);
+    view.current?.clearSearch();
+    const query = searchQuery.trim();
+    if (!searchOpen || query.length < 2 || !searchReady) { setSearching(false); return; }
+    setSearching(true);
     const timer = window.setTimeout(() => void searchBook(query, run), 180);
-    return () => window.clearTimeout(timer);
-  }, [searchOpen, searchQuery]);
+    return () => { window.clearTimeout(timer); searchRun.current += 1; semanticSearch.current?.cancel(); };
+  }, [searchOpen, searchQuery, searchMode, searchReady, searchRetry]);
 
   useEffect(() => {
     if (!selectionMenu) return;
@@ -212,9 +237,10 @@ export function FoliateReader({ book, collections, initialRadioOpen = false, onT
     view.current = element;
     host.current?.append(element);
     let cancelled = false;
+    setSearchReady(false);
     const onRelocate = (event: Event) => {
       const detail = (event as CustomEvent<RelocateDetail>).detail;
-      const nextProgress = detail.fraction ?? 0;
+      const nextProgress = Number.isFinite(detail.fraction) ? Math.min(1, Math.max(0, detail.fraction!)) : 0;
       setProgress(nextProgress);
       if (detail.location?.total) setLocationTotal(detail.location.total);
       setChapter(detail.tocItem?.label ?? "");
@@ -303,11 +329,14 @@ export function FoliateReader({ book, collections, initialRadioOpen = false, onT
       setToc(element.book?.toc ?? []);
       applySettings(element, settings);
       await element.init({ lastLocation: book.lastLocation, showTextStart: true });
+      if (cancelled) return;
+      setSearchReady(true);
       marksRef.current.forEach((mark) => element.addAnnotation(mark));
     }).catch((cause) => { console.error(cause); setError("This book could not be opened."); });
 
     return () => {
       cancelled = true;
+      searchRun.current += 1;
       window.clearTimeout(saveTimer.current);
       flushProgress();
       fixedSectionFit.current?.dispose();
@@ -483,6 +512,7 @@ export function FoliateReader({ book, collections, initialRadioOpen = false, onT
   }
   function openBookSearch() {
     setSearchOpen(true);
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#book-search-panel input")?.focus());
     setTocOpen(false);
     setSettingsOpen(false);
     setNotesOpen(false);
@@ -500,34 +530,62 @@ export function FoliateReader({ book, collections, initialRadioOpen = false, onT
   async function searchBook(query: string, run: number) {
     const element = view.current;
     if (!element) return;
-    setSearching(true);
-    setSearchProgress(0);
-    setSearchResults([]);
-    setSearchActive(-1);
-    const found: BookSearchResult[] = [];
+    const sections = element.book?.sections ?? [];
+    const match = createBookMatcher(query, searchMode);
+    let found: BookSearchResult[] = [];
+    const passages: SemanticPassage[] = [];
+    const candidates = new Map<string, BookSearchResult>();
     try {
-      for await (const value of element.search({ query })) {
+      for (const [index, section] of sections.entries()) {
         if (run !== searchRun.current) return;
-        if (!value || typeof value !== "object") continue;
-        const group = value as { progress?: number; label?: string; subitems?: Array<{ cfi: string; excerpt: { pre: string; match: string; post: string } }> };
-        if (typeof group.progress === "number") setSearchProgress(group.progress);
-        if (!group.subitems?.length) continue;
-        for (const [index, item] of group.subitems.entries()) found.push({ id: `${item.cfi}-${index}`, target: item.cfi, label: group.label || "Book passage", ...item.excerpt });
-        setSearchResults([...found]);
+        if (section.createDocument) {
+          const doc = await section.createDocument();
+          if (run !== searchRun.current) return;
+          const content = searchableDocument(doc);
+          const label = doc.querySelector("h1, h2, h3")?.textContent?.trim() || doc.title || `Section ${index + 1}`;
+          if (searchMode === "deep") {
+            for (const passage of semanticPassages(content.text)) {
+              const target = element.getCFI(index, content.range({ ...passage, score: 0 }));
+              passages.push({ id: target, text: passage.text, lexicalScore: match(passage.text)[0]?.score });
+              candidates.set(target, { id: target, target, label, pre: "", match: passage.text.replace(/\s+/g, " "), post: "" });
+            }
+          } else {
+            for (const result of match(content.text)) {
+              const target = element.getCFI(index, content.range(result));
+              found.push({ id: target, target, label, score: result.score, ...searchExcerpt(content.text, result) });
+            }
+            found = found.slice(0, SEARCH_RESULT_LIMIT);
+            setSearchResults([...found]);
+          }
+        }
+        setSearchProgress((index + 1) / sections.length);
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      }
+      if (run !== searchRun.current) return;
+      if (searchMode === "deep" && passages.length) {
+        semanticSearch.current ??= new SemanticSearch();
+        const hits = await semanticSearch.current.search(query, passages, ({ message, progress }) => {
+          if (run === searchRun.current) { setSearchStatus(message); setSearchProgress(progress); }
+        });
+        if (run !== searchRun.current) return;
+        setSearchResults(hits.map(({ id, score }) => ({ ...candidates.get(id)!, score })));
       }
     } catch (cause) {
+      if (run !== searchRun.current) return;
       console.error(cause);
-      if (run === searchRun.current) flash("Search could not be completed");
+      if (searchMode === "deep" && cause instanceof Error) setSearchError(cause.message);
+      else if (run === searchRun.current) setSearchError("Search could not finish. Some sections may not have been searched. Try changing your search or reopening the book.");
     } finally {
-      if (run === searchRun.current) { setSearching(false); setSearchProgress(1); }
+      if (run === searchRun.current) setSearching(false);
     }
   }
+
   async function selectSearchResult(index: number) {
     const result = searchResults[index];
     if (!result) return;
-    setSearchActive(index);
+    setSearchSelected(result.id);
     narration.stop();
-    await view.current?.goTo(String(result.target));
+    await view.current?.select(String(result.target));
   }
   const closePanels = () => { setTocOpen(false); setSettingsOpen(false); setNotesOpen(false); setNarrationOpen(false); setDictionaryOpen(false); setRadioOpen(false); setSelectionMenu(undefined); };
   const panelOpen = tocOpen || settingsOpen || notesOpen || narrationOpen || dictionaryOpen;
@@ -536,13 +594,26 @@ export function FoliateReader({ book, collections, initialRadioOpen = false, onT
   const estimatedPage = locationTotal ? Math.max(1, Math.min(locationTotal, Math.round(displayedProgress * (locationTotal - 1)) + 1)) : 0;
   const displayedLayout = fixedSection ? "single" : settings.layout;
 
+  useEffect(() => {
+    const surface = host.current?.closest<HTMLElement>(".reader-app");
+    if (!surface) return;
+    return attachPageSwipe(surface, {
+      enabled: () => !panelOpen && !searchOpen && !radioOpen && !zoomImage && !error,
+      canStart: (target) => !!target.closest(".page-turn"),
+      onSwipe: (direction) => {
+        const next = (direction === "left") !== (view.current?.book?.dir === "rtl");
+        void turnPage(next ? "next" : "previous");
+      },
+    });
+  }, [panelOpen, searchOpen, radioOpen, zoomImage, error]);
+
   return <main className={`reader-app reader-theme-${settings.theme}`}>
     <div className="reader-atmosphere" aria-hidden="true" />
     <div className={`reader-volume reader-layout-${displayedLayout} ${fixedSection ? "reader-fixed-section" : ""}`}><div ref={host} className="foliate-host" />{displayedLayout === "spread" && <i className="reader-seam" aria-hidden="true" />}</div>
-    <header className="reader-hud"><button className="reader-exit" onClick={leaveReader}><span>←</span> Library</button><div className="reader-location"><small title={book.title}>{book.title}</small><strong title={chapter || "Reading"}>{chapter || "Reading"}</strong></div><nav><button onClick={() => { setTocOpen((open) => !open); setSettingsOpen(false); setNotesOpen(false); setNarrationOpen(false); setSelectionMenu(undefined); }}>Contents</button>{FEATURES.systemNarration && <button className={narration.status !== "idle" ? "reader-listen active" : "reader-listen"} onClick={() => { setNarrationOpen((open) => !open); setTocOpen(false); setSettingsOpen(false); setNotesOpen(false); setSelectionMenu(undefined); }}>Listen{narration.status === "playing" && <i />}</button>}<button onClick={() => addHighlight()}>Highlight</button><button onClick={openNotes}>Annotations{marks.length > 0 && <i />}</button><button className={radioOpen ? "active" : ""} onClick={() => { setRadioOpen((open) => !open); setTocOpen(false); setSettingsOpen(false); setNotesOpen(false); setNarrationOpen(false); setSelectionMenu(undefined); }}>Radio</button><button className="reader-aa" onClick={() => { setSettingsOpen((open) => !open); setTocOpen(false); setNotesOpen(false); setNarrationOpen(false); setSelectionMenu(undefined); }}>Aa</button></nav></header>
+    <header className="reader-hud"><button className="reader-exit" onClick={leaveReader}><span>←</span> Library</button><div className="reader-location"><small title={book.title}>{book.title}</small><strong title={chapter || "Reading"}>{chapter || "Reading"}</strong></div><nav><button className="reader-search" onClick={openBookSearch} aria-label="Search book" aria-expanded={searchOpen} aria-controls="book-search-panel" title="Search book (Ctrl/Cmd+F)"><MagnifyingGlassIcon size={16} /></button><button onClick={() => { setTocOpen((open) => !open); setSettingsOpen(false); setNotesOpen(false); setNarrationOpen(false); setSelectionMenu(undefined); }}>Contents</button>{FEATURES.systemNarration && <button className={narration.status !== "idle" ? "reader-listen active" : "reader-listen"} onClick={() => { setNarrationOpen((open) => !open); setTocOpen(false); setSettingsOpen(false); setNotesOpen(false); setSelectionMenu(undefined); }}>Listen{narration.status === "playing" && <i />}</button>}<button onClick={() => addHighlight()}>Highlight</button><button onClick={openNotes}>Annotations{marks.length > 0 && <i />}</button><button className={radioOpen ? "active" : ""} onClick={() => { setRadioOpen((open) => !open); setTocOpen(false); setSettingsOpen(false); setNotesOpen(false); setNarrationOpen(false); setSelectionMenu(undefined); }}>Radio</button><button className="reader-aa" onClick={() => { setSettingsOpen((open) => !open); setTocOpen(false); setNotesOpen(false); setNarrationOpen(false); setSelectionMenu(undefined); }}>Aa</button></nav></header>
     <button className="page-turn page-turn-left" aria-label="Previous page" onClick={() => turnPage("previous")}><span>‹</span></button><button className="page-turn page-turn-right" aria-label="Next page" onClick={() => turnPage("next")}><span>›</span></button>
     {selectionMenu && <SelectionMenu state={selectionMenu} marks={marks} onHighlight={addHighlight} onRecolor={recolorHighlight} onNote={openNotes} onDefine={defineSelection} onRemove={removeMark} onClose={() => setSelectionMenu(undefined)} />}
-    <BookSearchPanel open={searchOpen} query={searchQuery} results={searchResults} activeIndex={searchActive} searching={searching} progress={searchProgress} onQuery={setSearchQuery} onSelect={(index) => void selectSearchResult(index)} onClose={closeBookSearch} />
+    <BookSearchPanel open={searchOpen} query={searchQuery} mode={searchMode} onMode={setSearchMode} error={searchError} status={searchStatus} onRetry={() => setSearchRetry((value) => value + 1)} results={searchResults} activeIndex={searchResults.findIndex((result) => result.id === searchSelected)} searching={searching} progress={searchProgress} onQuery={setSearchQuery} onSelect={(index) => void selectSearchResult(index)} onClose={closeBookSearch} />
     <footer className="reader-footer"><span>{displayedPercent}%</span><div className="reader-seeker-wrap" style={{ "--seek-position": `${displayedPercent}%` } as React.CSSProperties}><span className="reader-seek-tooltip">{locationTotal ? <><strong>Page {estimatedPage}</strong><small>of {locationTotal}</small></> : <strong>{displayedPercent}%</strong>}</span><input className="reader-seeker" type="range" min="0" max="1" step="0.001" value={displayedProgress} aria-label="Book progress" aria-valuetext={locationTotal ? `Page ${estimatedPage} of ${locationTotal}` : `${displayedPercent}%`} style={{ "--range-progress": `${displayedPercent}%` } as React.CSSProperties} onChange={(event) => setSeekPreview(Number(event.target.value))} onPointerUp={(event) => seekTo(Number(event.currentTarget.value))} onKeyUp={(event) => { if (["ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].includes(event.key)) void seekTo(Number(event.currentTarget.value)); }} onBlur={(event) => { if (seekPreview != null) void seekTo(Number(event.currentTarget.value)); }} /></div><span>{displayedLayout === "spread" ? "Two-page" : "Single page"}</span></footer>
     <ReaderZoomControl value={settings.fontSize} min={15} max={25} onChange={(fontSize) => setSettings((current) => ({ ...current, fontSize }))} />
     <ReadingRadio open={radioOpen} onClose={() => setRadioOpen(false)} onOpen={() => { setRadioOpen(true); setTocOpen(false); setSettingsOpen(false); setNotesOpen(false); setNarrationOpen(false); setDictionaryOpen(false); setSelectionMenu(undefined); }} />
@@ -581,8 +652,15 @@ function SelectionMenu({ state, marks, onHighlight, onRecolor, onNote, onDefine,
 
 function ReadingSettings({ open, book, collections, settings, onChange, onToggleCollection, onFinished, onReview, onSoundPreview, onClose }: { open: boolean; book: BookRecord; collections: BookCollection[]; settings: ReaderSettingsState; onChange: (settings: ReaderSettingsState) => void; onToggleCollection: (collectionId: string, bookId: string) => Promise<void>; onFinished: (finishedAt?: number) => Promise<void>; onReview: () => void; onSoundPreview: (level: PageTurnSoundLevel) => void; onClose: () => void }) {
   const update = <K extends keyof ReaderSettingsState>(key: K, value: ReaderSettingsState[K]) => onChange({ ...settings, [key]: value });
+  const [defaults, setDefaults] = useState<ReaderSettingsState>(readDefaultSettings);
+  const hasCustomDefault = !sameSettings(defaults, DEFAULT_SETTINGS);
+  const matchesDefault = sameSettings(settings, defaults);
+  function saveDefaults(next?: ReaderSettingsState) {
+    try { if (next) localStorage.setItem(DEFAULTS_KEY, JSON.stringify(next)); else localStorage.removeItem(DEFAULTS_KEY); } catch { /* keep the in-memory default */ }
+    setDefaults(next ? { ...next } : DEFAULT_SETTINGS);
+  }
   const membershipCount = collections.filter((collection) => collection.bookIds.includes(book.id)).length;
-  return <aside className={`reader-panel reading-settings ${open ? "open" : ""}`}><header><div><small>APPEARANCE</small><strong>Reading settings</strong></div><button onClick={onClose}>Done</button></header><section><small>TYPEFACE</small><div className="settings-options">{(["literary", "modern", "classic"] as ReaderFont[]).map((font) => <button key={font} className={settings.font === font ? "selected" : ""} onClick={() => update("font", font)}>{font[0].toUpperCase() + font.slice(1)}</button>)}</div></section><section><small>PAGE</small><div className="theme-options">{(["paper", "sepia", "night"] as ReaderTheme[]).map((theme) => <button key={theme} className={`${theme} ${settings.theme === theme ? "selected" : ""}`} aria-label={theme} onClick={() => update("theme", theme)} />)}</div></section><section><small>LAYOUT</small><div className="layout-options"><button className={settings.layout === "single" ? "selected" : ""} onClick={() => update("layout", "single")}>Single</button><button className={settings.layout === "spread" ? "selected" : ""} onClick={() => update("layout", "spread")}>Spread</button></div></section><section><small>PAGE SOUND</small><div className="sound-options">{(["off", "soft", "full"] as PageTurnSoundLevel[]).map((sound) => <button key={sound} className={settings.pageTurnSound === sound ? "selected" : ""} onClick={() => { update("pageTurnSound", sound); onSoundPreview(sound); }}>{sound[0].toUpperCase() + sound.slice(1)}</button>)}</div></section><section className="reader-library-section"><small>LIBRARY</small><FinishedBookAction finishedAt={book.finishedAt} rating={book.rating} onChange={onFinished} onReview={onReview} /><DropdownMenu className="reader-collection-menu" placement="top" label="Add to collection" detail={membershipCount ? `In ${membershipCount} ${membershipCount === 1 ? "collection" : "collections"}` : "Choose where this book belongs"} icon={<FolderSimplePlusIcon size={15} weight="light" />} items={collections.map((collection) => ({ id: collection.id, label: collection.name, color: collection.color, selected: collection.bookIds.includes(book.id) }))} emptyText="Create a collection from the library sidebar first." onSelect={(collectionId) => onToggleCollection(collectionId, book.id)} /></section><SettingRange label="TEXT SIZE" value={settings.fontSize} min={15} max={25} step={1} output={`${settings.fontSize}px`} onChange={(value) => update("fontSize", value)} /><SettingRange label="LINE HEIGHT" value={settings.lineHeight} min={1.4} max={2.05} step={0.05} output={settings.lineHeight.toFixed(2)} onChange={(value) => update("lineHeight", value)} />{settings.layout === "single" && <SettingRange label="PAGE WIDTH" value={settings.pageWidth} min={520} max={820} step={20} output={`${settings.pageWidth}px`} onChange={(value) => update("pageWidth", value)} />}</aside>;
+  return <aside className={`reader-panel reading-settings ${open ? "open" : ""}`}><header><div><small>APPEARANCE</small><strong>Reading settings</strong></div><button onClick={onClose}>Done</button></header><section><small>TYPEFACE</small><div className="settings-options">{(["literary", "modern", "classic"] as ReaderFont[]).map((font) => <button key={font} className={settings.font === font ? "selected" : ""} onClick={() => update("font", font)}>{font[0].toUpperCase() + font.slice(1)}</button>)}</div></section><section><small>PAGE</small><div className="theme-options">{(["paper", "sepia", "night"] as ReaderTheme[]).map((theme) => <button key={theme} className={`${theme} ${settings.theme === theme ? "selected" : ""}`} aria-label={theme} onClick={() => update("theme", theme)} />)}</div></section><section><small>LAYOUT</small><div className="layout-options"><button className={settings.layout === "single" ? "selected" : ""} onClick={() => update("layout", "single")}>Single</button><button className={settings.layout === "spread" ? "selected" : ""} onClick={() => update("layout", "spread")}>Spread</button></div></section><section><small>PAGE SOUND</small><div className="sound-options">{(["off", "soft", "full"] as PageTurnSoundLevel[]).map((sound) => <button key={sound} className={settings.pageTurnSound === sound ? "selected" : ""} onClick={() => { update("pageTurnSound", sound); onSoundPreview(sound); }}>{sound[0].toUpperCase() + sound.slice(1)}</button>)}</div></section><SettingRange label="TEXT SIZE" value={settings.fontSize} min={15} max={25} step={1} output={`${settings.fontSize}px`} onChange={(value) => update("fontSize", value)} /><SettingRange label="LINE HEIGHT" value={settings.lineHeight} min={1.4} max={2.05} step={0.05} output={settings.lineHeight.toFixed(2)} onChange={(value) => update("lineHeight", value)} />{settings.layout === "single" && <SettingRange label="PAGE WIDTH" value={settings.pageWidth} min={520} max={820} step={20} output={`${settings.pageWidth}px`} onChange={(value) => update("pageWidth", value)} />}<section className="reader-library-section"><small>LIBRARY</small><FinishedBookAction finishedAt={book.finishedAt} rating={book.rating} onChange={onFinished} onReview={onReview} /><DropdownMenu className="reader-collection-menu" placement="top" label="Add to collection" detail={membershipCount ? `In ${membershipCount} ${membershipCount === 1 ? "collection" : "collections"}` : "Choose where this book belongs"} icon={<FolderSimplePlusIcon size={15} weight="light" />} items={collections.map((collection) => ({ id: collection.id, label: collection.name, color: collection.color, selected: collection.bookIds.includes(book.id) }))} emptyText="Create a collection from the library sidebar first." onSelect={(collectionId) => onToggleCollection(collectionId, book.id)} /></section><footer className="reading-settings-defaults"><small>DEFAULT LOOK</small><p>{hasCustomDefault ? "Your saved look" : "Arrakis original"}{matchesDefault ? " · in use" : ""}</p><div><button type="button" disabled={matchesDefault} onClick={() => onChange({ ...defaults })}>Reset to default</button><button type="button" disabled={matchesDefault} onClick={() => saveDefaults(settings)}>Save as my default</button></div>{hasCustomDefault && <button type="button" className="reading-settings-original" onClick={() => { saveDefaults(undefined); onChange({ ...DEFAULT_SETTINGS }); }}>Go back to Arrakis original</button>}</footer></aside>;
 }
 
 function SettingRange({ label, value, min, max, step, output, onChange }: { label: string; value: number; min: number; max: number; step: number; output: string; onChange: (value: number) => void }) {

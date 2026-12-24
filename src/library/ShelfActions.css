@@ -1,0 +1,26 @@
+.shelf-help{margin:0 0 12px;color:var(--ui-muted);font-size:11px}
+.shelf-book-actions{position:absolute;z-index:12;left:5px;bottom:5px;display:flex;gap:3px;padding:2px;border:1px solid var(--ui-line);border-radius:6px;background:var(--ui-surface-raised)}
+.shelf-book-actions button{display:grid;place-items:center;width:27px;height:24px;padding:0;border:0;border-radius:4px;color:var(--ui-text-secondary);background:transparent;cursor:pointer}
+.shelf-book-actions button:hover{color:var(--ui-text);background:var(--ui-selected)}
+.shelf-book-actions button:focus-visible{outline:2px solid var(--ui-text);outline-offset:2px}
+.shelf-book-actions button:disabled{opacity:.4;cursor:default}
+.shelf-book-actions .shelf-drag-handle{cursor:grab;touch-action:none;user-select:none}
+.shelf-book-actions .shelf-drag-handle:active{cursor:grabbing}
+@media(hover:hover) and (pointer:fine){
+  .shelf-book-actions{opacity:0;pointer-events:none}
+  .shelf-position:hover .shelf-book-actions,
+  .shelf-position:focus-within .shelf-book-actions,
+  .shelf-position.is-dragging .shelf-book-actions,
+  .shelf-book-actions:has([aria-expanded="true"]){opacity:1;pointer-events:auto}
+}
+@media(any-pointer:coarse){.shelf-book-actions{opacity:1;pointer-events:auto}}
+.shelf-position.is-dragging .shelf-book{opacity:.4}
+.shelf-position.drop-before::before,.shelf-position.drop-after::after{content:"";position:absolute;z-index:15;top:12px;bottom:4px;width:3px;border-radius:2px;background:var(--ui-text);pointer-events:none}
+.shelf-position.drop-before::before{left:-4px}.shelf-position.drop-after::after{right:0}
+.shelf-action-menu{position:fixed;z-index:400;display:grid;width:212px;padding:6px;border:1px solid var(--ui-line);border-radius:9px;color:var(--ui-text);background:var(--ui-surface-raised);box-shadow:0 8px 24px #0003}
+.shelf-action-menu>strong{overflow:hidden;padding:6px 8px;color:var(--ui-muted);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.shelf-action-menu>button{padding:8px;border:0;border-radius:5px;color:inherit;background:transparent;text-align:left;font-size:12px;cursor:pointer}
+.shelf-action-menu>button:hover,.shelf-action-menu>button:focus-visible{outline:none;background:var(--ui-selected)}
+.shelf-action-menu>button:disabled{opacity:.4;cursor:default}.shelf-action-menu .shelf-delete-action{color:var(--ui-danger,#c87564)}
+.shelf-delete-dialog{width:min(420px,calc(100% - 32px));max-height:calc(100% - 32px);padding:24px;border:1px solid var(--ui-line);border-radius:12px;color:var(--ui-text);background:var(--ui-surface-raised)}
+.shelf-delete-dialog::backdrop{background:#0006}.shelf-delete-dialog h2{margin:0 0 12px;font:400 23px/1.25 Georgia,serif;overflow-wrap:anywhere}.shelf-delete-dialog p{font-size:12px;line-height:1.6;color:var(--ui-text-secondary)}.shelf-delete-dialog [role=alert]{color:var(--ui-danger,#c87564)}.shelf-delete-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}

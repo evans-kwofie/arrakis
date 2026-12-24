@@ -46,3 +46,9 @@ export function lastStudioSection(projectId: string) {
 export function rememberStudioSection(projectId: string, sectionId: string) {
   localStorage.setItem(LAST_SECTIONS, JSON.stringify({ ...lastSections(), [projectId]: sectionId }));
 }
+
+export function forgetStudioSection(projectId: string) {
+  const saved = lastSections();
+  delete saved[projectId];
+  localStorage.setItem(LAST_SECTIONS, JSON.stringify(saved));
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import { WritingContent, WritingProject, WritingSection, WritingSectionKind } from "./types";
@@ -8,9 +8,10 @@ import { manuscriptStyle } from "./manuscriptStyle";
 import { InsertSymbol } from "./InsertSymbol";
 import { StudioPreferences } from "./studioPreferences";
 import { studioInputRules } from "./studioInputRules";
+import { manuscriptImage } from "./manuscriptImage";
 import "./ManuscriptEditor.css";
 
-type Props = { preferences: StudioPreferences; project: WritingProject; section: WritingSection; onChange: (content: WritingContent, words: number) => void };
+type Props = { preferences: StudioPreferences; project: WritingProject; section: WritingSection; onEditorReady: (editor: Editor | null) => void; onOpenImages: () => void; onChange: (content: WritingContent, words: number) => void };
 
 const PLACEHOLDERS: Partial<Record<WritingSectionKind, string>> = {
   poem: "Two roads diverged in a yellow wood,\nAnd sorry I could not travel both…\n— Robert Frost",
@@ -32,14 +33,16 @@ const PLACEHOLDERS: Partial<Record<WritingSectionKind, string>> = {
   copyright: "Edition, rights and publication details…",
 };
 
-export function ManuscriptEditor({ project, section, onChange, preferences }: Props) {
+export function ManuscriptEditor({ project, section, onChange, preferences, onEditorReady, onOpenImages }: Props) {
+  const projectRef = useRef(project);
+  projectRef.current = project;
   const preferencesRef = useRef(preferences);
   preferencesRef.current = preferences;
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit, studioInputRules(() => preferencesRef.current), Placeholder.configure({ placeholder: PLACEHOLDERS[section.kind] ?? "There was something here worth beginning…" })],
+    extensions: [StarterKit, manuscriptImage(() => projectRef.current), studioInputRules(() => preferencesRef.current), Placeholder.configure({ placeholder: PLACEHOLDERS[section.kind] ?? "There was something here worth beginning…" })],
     content: section.content,
     editorProps: { attributes: { class: "manuscript-prose", spellcheck: String(preferences.spellcheck), autocorrect: "off", autocapitalize: "off", lang: project.language } },
     onUpdate: ({ editor: activeEditor }) => {
@@ -61,6 +64,11 @@ export function ManuscriptEditor({ project, section, onChange, preferences }: Pr
     } } });
   }, [editor, preferences.spellcheck, project.language]);
 
+  useEffect(() => {
+    onEditorReady(editor);
+    return () => onEditorReady(null);
+  }, [editor, onEditorReady]);
+
   if (!editor) return <div className="manuscript-editor-loading">Preparing the page…</div>;
 
   const textStyle = sectionTextStyle(project, section);
@@ -74,6 +82,7 @@ export function ManuscriptEditor({ project, section, onChange, preferences }: Pr
       <button className={editor.isActive("heading", { level: 2 }) ? "active" : ""} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>Heading</button>
       <button className={editor.isActive("blockquote") ? "active" : ""} onClick={() => editor.chain().focus().toggleBlockquote().run()}>Quote</button>
       <button className={editor.isActive("bulletList") ? "active" : ""} onClick={() => editor.chain().focus().toggleBulletList().run()}>List</button>
+      <button onClick={onOpenImages} aria-label="Insert image">Image</button>
       <InsertSymbol editor={editor} />
       <span />
       <button disabled={!editor.can().undo()} onClick={() => editor.chain().focus().undo().run()} aria-label="Undo">↶</button>
