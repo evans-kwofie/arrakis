@@ -3,6 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, Update } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ReleaseNotes } from "./ReleaseNotes";
 import "./AppUpdater.css";
 
 export const CHECK_FOR_UPDATES_EVENT = "arrakis-check-for-updates";
@@ -117,7 +118,7 @@ export function AppUpdater() {
       {status === "error" && errorDetails && <details className="update-error-details"><summary>Error details</summary><pre>{errorDetails}</pre></details>}
       {(status === "available" || status === "downloading") && <>
         <p className="update-version">You’re using {currentVersion}. This update will download securely and reopen the app when it is finished.</p>
-        {notes && <div className="update-notes">{notes}</div>}
+        {notes && <ReleaseNotes source={notes} />}
       </>}
       {status === "downloading" && <div className="update-progress" aria-label={`Update ${progress}% downloaded`}><i style={{ width: `${progress}%` }} /><span>{progress ? `${progress}%` : "Preparing download…"}</span></div>}
       <footer>
