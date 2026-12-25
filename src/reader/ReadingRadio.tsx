@@ -116,11 +116,14 @@ export function ReadingRadio({ open, onClose, onOpen }: { open: boolean; onClose
     requestAnimationFrame(() => (nextCollapsed ? expandButton : collapseButton).current?.focus());
   }
 
+  // Each way of restarting playback clears the pause notice in the same render,
+  // rather than waiting for the audio watcher's effect to clear it afterwards.
   function resume() {
     spotify.controller.current?.stopPlayback();
     setShowSpotifyDock(false);
     setCollapsed(false);
     setSuspended(false);
+    setAudioNotice("");
   }
 
   function choose(next: Station) {
@@ -131,6 +134,7 @@ export function ReadingRadio({ open, onClose, onOpen }: { open: boolean; onClose
     setCustomTarget(undefined);
     setInputError("");
     setSuspended(false);
+    setAudioNotice("");
   }
 
   function submit(event: FormEvent) {
@@ -144,6 +148,7 @@ export function ReadingRadio({ open, onClose, onOpen }: { open: boolean; onClose
     setStation(undefined);
     setInputError("");
     setSuspended(false);
+    setAudioNotice("");
   }
 
   async function playSpotify(uri: string) {

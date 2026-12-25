@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { modifierLabel } from "../ui/platform";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/icons/ArrowRight";
 import { NotePencilIcon } from "@phosphor-icons/react/dist/icons/NotePencil";
 import { QuotesIcon } from "@phosphor-icons/react/dist/icons/Quotes";
@@ -67,7 +68,7 @@ function AnnotationEntry({ index, mark, onOpen, onUpdateNote }: { index: number;
     <div className="annotation-entry-body">
       <header><span className="annotation-kind-icon">{mark.kind === "note" ? <NotePencilIcon size={16} weight="duotone" /> : <QuotesIcon size={16} weight="duotone" />}</span><div><strong>{mark.book.title}</strong><small>{mark.chapter || mark.book.author}{percent != null && ` · ${percent}%`}</small></div><time>{new Date(mark.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time></header>
       {mark.excerpt && <blockquote><span>{mark.excerpt}</span></blockquote>}
-      {mark.note && <div className={`annotation-attached-note ${editingNote ? "editing" : ""}`}><NotePencilIcon size={15} weight="light" />{editingNote ? <div className="inline-note-editor"><textarea autoFocus value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") cancelNoteEdit(); if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) saveNoteEdit(); }} aria-label="Edit note" /><div><span>Ctrl/⌘ Enter to save</span><button onClick={cancelNoteEdit}>Cancel</button><button onClick={saveNoteEdit} disabled={!noteDraft.trim()}>Save</button></div></div> : <button className="inline-note-value" onClick={() => setEditingNote(true)}><span>{mark.note}</span><small>Edit note</small></button>}</div>}
+      {mark.note && <div className={`annotation-attached-note ${editingNote ? "editing" : ""}`}><NotePencilIcon size={15} weight="light" />{editingNote ? <div className="inline-note-editor"><textarea autoFocus value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") cancelNoteEdit(); if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) saveNoteEdit(); }} aria-label="Edit note" /><div><span>{modifierLabel} Enter to save</span><button onClick={cancelNoteEdit}>Cancel</button><button onClick={saveNoteEdit} disabled={!noteDraft.trim()}>Save</button></div></div> : <button className="inline-note-value" onClick={() => setEditingNote(true)}><span>{mark.note}</span><small>Edit note</small></button>}</div>}
       <footer><span>{mark.kind === "note" ? "Note" : "Highlight"}</span><button onClick={onOpen}>Return to passage <ArrowRightIcon size={12} weight="bold" /></button></footer>
     </div>
   </article>;

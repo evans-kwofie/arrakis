@@ -1,6 +1,8 @@
+import { isMac, modifierLabel } from "../ui/platform";
+
 export function studioSidebarShortcuts() {
-  const mac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
-  const modifier = mac ? "⌘" : "Ctrl";
+  const mac = isMac;
+  const modifier = modifierLabel;
   const ariaModifier = mac ? "Meta" : "Control";
   return {
     mac,

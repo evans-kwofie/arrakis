@@ -372,35 +372,77 @@ export async function deleteCollection(id: string) {
   db.close();
 }
 
+export type MembershipChange = { collectionId: string; add?: string[]; remove?: string[] };
+
+// Applies every change in one transaction against the stored collections, so a
+// move (add to one, remove from another) never half-succeeds.
+export async function updateCollectionMembership(changes: MembershipChange[]): Promise<BookCollection[]> {
+  const db = await openDatabase();
+  try {
+    return await new Promise<BookCollection[]>((resolve, reject) => {
+      const tx = db.transaction(COLLECTIONS_STORE, "readwrite");
+      const store = tx.objectStore(COLLECTIONS_STORE);
+      const updated = new Map<string, BookCollection>();
+      tx.oncomplete = () => resolve([...updated.values()]);
+      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("The collection could not be updated."));
+      const byCollection = new Map<string, { add: string[]; remove: Set<string> }>();
+      for (const change of changes) {
+        const entry = byCollection.get(change.collectionId) ?? { add: [], remove: new Set<string>() };
+        entry.add.push(...(change.add ?? []));
+        for (const id of change.remove ?? []) entry.remove.add(id);
+        byCollection.set(change.collectionId, entry);
+      }
+      for (const [collectionId, { add, remove }] of byCollection) {
+        const request = store.get(collectionId);
+        request.onsuccess = () => {
+          const collection = request.result as BookCollection | undefined;
+          if (!collection) { tx.abort(); return; }
+          const bookIds = [...new Set([...collection.bookIds.filter(id => !remove.has(id)), ...add.filter(id => !remove.has(id))])];
+          const next = { ...collection, bookIds };
+          store.put(next);
+          updated.set(collectionId, next);
+        };
+      }
+    });
+  } finally { db.close(); }
+}
+
 export async function removeBook(id: string) {
+  await removeBooks([id]);
+}
+
+export async function removeBooks(ids: string[]) {
+  const gone = new Set(ids);
+  if (!gone.size) return;
   const db = await openDatabase();
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction([STORE, PROGRESS_STORE, COLLECTIONS_STORE, SETTINGS_STORE], "readwrite");
       tx.oncomplete = () => resolve();
-      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("The book could not be deleted."));
-      tx.objectStore(STORE).delete(id);
-      tx.objectStore(PROGRESS_STORE).delete(id);
+      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error(gone.size === 1 ? "The book could not be deleted." : "The books could not be deleted."));
+      for (const id of gone) { tx.objectStore(STORE).delete(id); tx.objectStore(PROGRESS_STORE).delete(id); }
       const collections = tx.objectStore(COLLECTIONS_STORE);
       const request = collections.getAll();
       request.onsuccess = () => {
         for (const collection of request.result as BookCollection[]) {
-          if (collection.bookIds.includes(id)) collections.put({ ...collection, bookIds: collection.bookIds.filter(bookId => bookId !== id) });
+          if (collection.bookIds.some(bookId => gone.has(bookId))) collections.put({ ...collection, bookIds: collection.bookIds.filter(bookId => !gone.has(bookId)) });
         }
       };
       const settings = tx.objectStore(SETTINGS_STORE);
       const order = settings.get("shelf-order");
       order.onsuccess = () => {
-        if (order.result) settings.put({ ...order.result, ids: order.result.ids.filter((bookId: string) => bookId !== id) });
+        if (order.result) settings.put({ ...order.result, ids: order.result.ids.filter((bookId: string) => !gone.has(bookId)) });
       };
     });
   } finally { db.close(); }
-  // The original file on disk is never touched. These are Arrakis's local notes
+  // The original files on disk are never touched. These are Arrakis's local notes
   // and future reminders; reading history and saved vocabulary remain intact.
-  try {
-    localStorage.removeItem(`arrakis-marks-${id}`);
-    deleteReadingPlansForBook(id);
-  } catch (error) { console.warn("Could not clean up the deleted book's local notes or reminders", error); }
+  for (const id of gone) {
+    try {
+      localStorage.removeItem(`arrakis-marks-${id}`);
+      deleteReadingPlansForBook(id);
+    } catch (error) { console.warn("Could not clean up a deleted book's local notes or reminders", error); }
+  }
 }
 
 export async function saveShelfOrder(ids: string[]) {

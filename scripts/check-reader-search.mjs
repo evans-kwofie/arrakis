@@ -50,7 +50,7 @@ try {
  await page.waitForFunction(()=>document.querySelector('.book-search-results')?.getAttribute('aria-busy')==='false'&&document.querySelector('.book-search-results>button'));
  assert.match(await page.locator('.book-search-results>button').first().innerText(),/Page 2/i);
  await page.locator('.book-search-results>button').first().click();
- await page.waitForFunction(()=>document.querySelector('.pdf-reader-location strong')?.textContent==='Page 2 of 3');
+ await page.waitForFunction(()=>/^Pages? 2(–3)? of 3$/.test(document.querySelector('.pdf-reader-location strong')?.textContent??''));
  await input.press('Escape');assert.equal(await page.locator('#book-search-panel').getAttribute('aria-hidden'),'true');
  assert(await page.locator('.pdf-reader').isVisible());
  await page.keyboard.press('Control+f');await input.waitFor({state:'visible'});
@@ -62,7 +62,7 @@ try {
  const first=await page.locator('.book-search-results>button').first().innerText();console.log('TOP SEMANTIC PDF',first);assert.match(first,/Page 2/i);assert.match(first,/Daniel/);
  assert(!texts[1].includes('leaves home'));
  await page.locator('.book-search-results>button').first().click();
- assert.equal(await page.locator('.pdf-reader-location strong').innerText(),'Page 2 of 3');
+ assert.match(await page.locator('.pdf-reader-location strong').innerText(),/^Pages? 2(–3)? of 3$/);
  const cacheInfo=await page.evaluate(async()=>{const cache=await caches.open('arrakis-search-model-v1');const keys=await cache.keys();let bytes=0;for(const key of keys){bytes+=(await (await cache.match(key)).arrayBuffer()).byteLength;}return{files:keys.length,bytes};});console.log('MODEL CACHE',cacheInfo);assert(cacheInfo.bytes>20000000&&cacheInfo.bytes<30000000);
  await context.route(/^https:\/\//,route=>route.abort('internetdisconnected'));
  await input.fill('cooking dinner with vegetables');

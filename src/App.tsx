@@ -1,7 +1,7 @@
 import { ChangeEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
 import "./App.css";
 import "./LongTitles.css";
-import { createCollection, deleteCollection, importBookWithStatus, listBooks, listCollections, removeBook, saveShelfOrder, saveCollection, updateBookFinishedAt, updateBookProgress, updateBookReview } from "./data/library";
+import { createCollection, deleteCollection, importBookWithStatus, listBooks, listCollections, type MembershipChange, removeBooks, saveShelfOrder, updateCollectionMembership, saveCollection, updateBookFinishedAt, updateBookProgress, updateBookReview } from "./data/library";
 import { reorderVisibleBooks } from "./data/shelfOrder";
 import { BookCollection, BookRecord } from "./types/book";
 import { FoliateReader } from "./reader/FoliateReader";
@@ -109,15 +109,15 @@ function App() {
     return collection;
   }
 
+  async function handleUpdateMembership(changes: MembershipChange[]) {
+    const updated = new Map((await updateCollectionMembership(changes)).map((collection) => [collection.id, collection]));
+    setCollections((current) => current.map((collection) => updated.get(collection.id) ?? collection));
+  }
+
   async function handleToggleCollection(collectionId: string, bookId: string) {
     const collection = collections.find((item) => item.id === collectionId);
     if (!collection) return;
-    const bookIds = collection.bookIds.includes(bookId)
-      ? collection.bookIds.filter((id) => id !== bookId)
-      : [...collection.bookIds, bookId];
-    const updated = { ...collection, bookIds };
-    await saveCollection(updated);
-    setCollections((current) => current.map((item) => item.id === collectionId ? updated : item));
+    await handleUpdateMembership([{ collectionId, [collection.bookIds.includes(bookId) ? "remove" : "add"]: [bookId] }]);
   }
 
   async function handleDeleteCollection(id: string) {
@@ -125,11 +125,12 @@ function App() {
     setCollections((current) => current.filter((collection) => collection.id !== id));
   }
 
-  async function handleDeleteBook(id: string) {
-    await removeBook(id);
-    setBooks(current => current.filter(book => book.id !== id));
-    setCollections(current => current.map(collection => ({ ...collection, bookIds: collection.bookIds.filter(bookId => bookId !== id) })));
-    setReviewBook(current => current?.id === id ? undefined : current);
+  async function handleDeleteBooks(ids: string[]) {
+    await removeBooks(ids);
+    const gone = new Set(ids);
+    setBooks(current => current.filter(book => !gone.has(book.id)));
+    setCollections(current => current.map(collection => ({ ...collection, bookIds: collection.bookIds.filter(bookId => !gone.has(bookId)) })));
+    setReviewBook(current => current && gone.has(current.id) ? undefined : current);
     setImportNotice(undefined);
   }
 
@@ -199,11 +200,11 @@ function App() {
   }
 
   if (screen.name === "reader") {
-    if (screen.book.format === "PDF") return <><AppUpdater />{reviewDialog}<Suspense fallback={<main className="reader-loading-shell">Opening PDF…</main>}><PdfReader book={screen.book} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onReview={() => openReview(screen.book.id)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></Suspense></>;
+    if (screen.book.format === "PDF") return <><AppUpdater />{reviewDialog}<Suspense fallback={<main className="reader-loading-shell">Opening PDF…</main>}><PdfReader book={screen.book} collections={collections} onToggleCollection={handleToggleCollection} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onReview={() => openReview(screen.book.id)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></Suspense></>;
     return <><AppUpdater />{reviewDialog}<FoliateReader book={screen.book} collections={collections} onToggleCollection={handleToggleCollection} onFinished={(finishedAt) => handleFinished(screen.book.id, finishedAt)} onReview={() => openReview(screen.book.id)} onClose={closeReader} onProgress={(location, progress) => handleProgress(screen.book.id, location, progress)} /></>;
   }
 
-  return <><AppUpdater />{reviewDialog}<Library books={books} collections={collections} loading={loading} importing={importing} error={error} importNotice={importNotice} onDismissImportNotice={() => setImportNotice(undefined)} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={openBook} onWriting={() => setScreen({ name: "writing-projects" })} onCreateCollection={handleCreateCollection} onDeleteCollection={handleDeleteCollection} onDeleteBook={handleDeleteBook} onReorderBooks={handleReorderBooks} /></>;
+  return <><AppUpdater />{reviewDialog}<Library books={books} collections={collections} loading={loading} importing={importing} error={error} importNotice={importNotice} onDismissImportNotice={() => setImportNotice(undefined)} fileInput={fileInput} onFiles={handleFiles} onImport={beginImport} onOpen={openBook} onWriting={() => setScreen({ name: "writing-projects" })} onCreateCollection={handleCreateCollection} onDeleteCollection={handleDeleteCollection} onDeleteBooks={handleDeleteBooks} onUpdateMembership={handleUpdateMembership} onReorderBooks={handleReorderBooks} /></>;
 }
 
 export default App;

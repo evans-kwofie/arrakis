@@ -27,7 +27,7 @@ try{
  await shot('reader-search');
  await page.getByRole('button',{name:'Close search',exact:true}).click();
  await page.getByRole('button',{name:'Aa',exact:true}).click();
- await page.getByRole('button',{name:'night',exact:true}).click();
+ await page.getByRole('button',{name:'Night',exact:true}).click();
  await shot('reader-appearance-night');
  await page.locator('.reading-settings').getByRole('button',{name:'Done',exact:true}).click();
  await page.getByRole('button',{name:'Radio',exact:true}).click();

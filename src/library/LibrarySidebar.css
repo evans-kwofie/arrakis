@@ -15,3 +15,4 @@
 .library-nav .nav-rule{margin:20px 10px}
 .library-nav>header small{display:none}.library-nav>header{margin:0 10px 20px}
 @media(max-height:680px){.library-nav{overflow-y:auto}.library-nav .local-note{margin-top:20px}}
+.library-nav .nav-section>button.is-drop-target{color:var(--ui-text);background:var(--ui-selected);box-shadow:inset 0 0 0 1.5px var(--ui-text)}

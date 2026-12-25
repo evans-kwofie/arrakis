@@ -1,43 +1,55 @@
 import { useEffect, useRef, useState } from "react";
+import { modifierLabel } from "../ui/platform";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/icons/MagnifyingGlass";
 import type { RenderTask } from "pdfjs-dist";
-import { BookRecord } from "../types/book";
+import { BookCollection, BookRecord } from "../types/book";
 import { LoadedPdf, loadPdf } from "../pdf/pdf";
 import { ReadingRadio } from "./ReadingRadio";
 import { PageTurnSoundPlayer } from "./pageTurnSound";
-import { FinishedBookAction } from "./FinishedBookAction";
+import { ReadingSettings } from "./ReadingSettings";
+import { useReaderSettings } from "./readerSettings";
 import { BookSearchPanel, BookSearchResult } from "./BookSearchPanel";
 import { attachPageSwipe } from "./pageSwipe";
 import { SemanticSearch, semanticPassages, type SemanticPassage } from "./semanticSearch";
 import { BookSearchMode, SEARCH_RESULT_LIMIT, createBookMatcher, searchExcerpt } from "./bookSearch";
 import "./PdfReader.css";
 
-type Props = { book: BookRecord; onFinished: (finishedAt?: number) => Promise<void>; onReview: () => void; onClose: () => void; onProgress: (location: string, progress: number) => void };
+type Props = { book: BookRecord; collections: BookCollection[]; onToggleCollection: (collectionId: string, bookId: string) => Promise<void>; onFinished: (finishedAt?: number) => Promise<void>; onReview: () => void; onClose: () => void; onProgress: (location: string, progress: number) => void };
+
+// Spreads pair pages like a printed book: the cover alone, then 2–3, 4–5…
+const MIN_SPREAD_WIDTH = 860;
+function spreadStart(page: number) { return page <= 1 ? 1 : page % 2 === 0 ? page : page - 1; }
 
 function savedPage(location?: string) {
   const page = Number(location?.match(/^pdf:(\d+)$/)?.[1]);
   return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
-export function PdfReader({ book, onFinished, onReview, onClose, onProgress }: Props) {
+export function PdfReader({ book, collections, onToggleCollection, onFinished, onReview, onClose, onProgress }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const facingCanvas = useRef<HTMLCanvasElement>(null);
+  const spread = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLElement>(null);
   const searchRun = useRef(0);
   const semanticSearch = useRef<SemanticSearch | undefined>(undefined);
   const pageText = useRef(new Map<number, string>());
   const loadedPdf = useRef<LoadedPdf | undefined>(undefined);
-  const renderTask = useRef<RenderTask | undefined>(undefined);
+  const renderTasks = useRef<RenderTask[]>([]);
   const pageSound = useRef<PageTurnSoundPlayer | undefined>(undefined);
   const [page, setPage] = useState(() => savedPage(book.lastLocation));
   const [pages, setPages] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [viewportVersion, setViewportVersion] = useState(0);
+  const [stageWidth, setStageWidth] = useState(0);
+  const [settings, setSettings] = useReaderSettings();
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const [margins, setMargins] = useState({ left: 0, right: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [radioOpen, setRadioOpen] = useState(false);
-  const [actionsOpen, setActionsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMode, setSearchMode] = useState<BookSearchMode>("exact");
@@ -49,6 +61,10 @@ export function PdfReader({ book, onFinished, onReview, onClose, onProgress }: P
   const [searchSelected, setSearchSelected] = useState<string>();
   const [searching, setSearching] = useState(false);
   const [searchProgress, setSearchProgress] = useState(0);
+  const spreadActive = settings.layout === "spread" && pages > 1 && stageWidth >= MIN_SPREAD_WIDTH;
+  const firstShown = spreadActive ? spreadStart(page) : page;
+  const shownPages = spreadActive && firstShown > 1 && firstShown < pages ? [firstShown, firstShown + 1] : [firstShown];
+  const lastShown = shownPages[shownPages.length - 1];
 
   useEffect(() => () => { semanticSearch.current?.dispose(); semanticSearch.current = undefined; }, [book.id]);
 
@@ -56,11 +72,11 @@ export function PdfReader({ book, onFinished, onReview, onClose, onProgress }: P
     const surface = stage.current?.parentElement;
     if (!surface) return;
     return attachPageSwipe(surface, {
-      enabled: () => zoom <= 1 && !!pages && !loading && !error && !searchOpen && !radioOpen && !actionsOpen,
+      enabled: () => zoom <= 1 && !!pages && !loading && !error && !searchOpen && !radioOpen && !settingsOpen,
       canStart: (target) => !!target.closest(".pdf-reader-stage, .pdf-page-turn"),
       onSwipe: (direction) => move(direction === "left" ? 1 : -1),
     });
-  }, [zoom, pages, loading, error, searchOpen, radioOpen, actionsOpen]);
+  }, [zoom, pages, loading, error, searchOpen, radioOpen, settingsOpen, spreadActive]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +94,7 @@ export function PdfReader({ book, onFinished, onReview, onClose, onProgress }: P
     });
     return () => {
       cancelled = true;
-      renderTask.current?.cancel();
+      renderTasks.current.forEach((task) => task.cancel());
       pageSound.current?.dispose();
       void loadedPdf.current?.destroy();
     };
@@ -87,14 +103,14 @@ export function PdfReader({ book, onFinished, onReview, onClose, onProgress }: P
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => setViewportVersion((value) => value + 1));
+    const observer = new ResizeObserver(() => { setViewportVersion((value) => value + 1); setStageWidth(element.clientWidth); });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
     const container = stage.current;
-    const sheet = canvas.current;
+    const sheet = spread.current;
     if (!container || !sheet) return;
     const updateMargins = () => {
       const bounds = container.getBoundingClientRect();
@@ -115,28 +131,33 @@ export function PdfReader({ book, onFinished, onReview, onClose, onProgress }: P
 
   useEffect(() => {
     const document = loadedPdf.current?.document;
-    const target = canvas.current;
     const container = stage.current;
-    if (!document || !target || !container || !pages) return;
+    const sheets = [canvas.current, facingCanvas.current];
+    if (!document || !container || !pages || shownPages.some((_, index) => !sheets[index])) return;
     let cancelled = false;
     setLoading(true);
-    document.getPage(page).then(async (pdfPage) => {
+    Promise.all(shownPages.map((number) => document.getPage(number))).then(async (pdfPages) => {
       if (cancelled) return;
-      const natural = pdfPage.getViewport({ scale: 1 });
-      const fit = Math.min((container.clientWidth - 96) / natural.width, (container.clientHeight - 72) / natural.height);
+      // Fit the whole spread: both pages share one scale so their type matches.
+      const naturals = pdfPages.map((pdfPage) => pdfPage.getViewport({ scale: 1 }));
+      const width = naturals.reduce((sum, viewport) => sum + viewport.width, 0);
+      const height = Math.max(...naturals.map((viewport) => viewport.height));
+      const fit = Math.min((container.clientWidth - 96 - (naturals.length - 1) * 2) / width, (container.clientHeight - 72) / height);
       const cssScale = Math.max(.2, fit) * zoom;
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-      const viewport = pdfPage.getViewport({ scale: cssScale * pixelRatio });
-      target.width = Math.ceil(viewport.width);
-      target.height = Math.ceil(viewport.height);
-      target.style.width = `${Math.ceil(natural.width * cssScale)}px`;
-      target.style.height = `${Math.ceil(natural.height * cssScale)}px`;
-      const context = target.getContext("2d", { alpha: false });
-      if (!context) throw new Error("Canvas is unavailable");
-      renderTask.current?.cancel();
-      const task = pdfPage.render({ canvas: target, canvasContext: context, viewport });
-      renderTask.current = task;
-      await task.promise;
+      renderTasks.current.forEach((task) => task.cancel());
+      renderTasks.current = pdfPages.map((pdfPage, index) => {
+        const target = sheets[index]!;
+        const viewport = pdfPage.getViewport({ scale: cssScale * pixelRatio });
+        target.width = Math.ceil(viewport.width);
+        target.height = Math.ceil(viewport.height);
+        target.style.width = `${Math.ceil(naturals[index].width * cssScale)}px`;
+        target.style.height = `${Math.ceil(naturals[index].height * cssScale)}px`;
+        const context = target.getContext("2d", { alpha: false });
+        if (!context) throw new Error("Canvas is unavailable");
+        return pdfPage.render({ canvas: target, canvasContext: context, viewport });
+      });
+      await Promise.all(renderTasks.current.map((task) => task.promise));
       if (!cancelled) setLoading(false);
     }).catch((cause: { name?: string }) => {
       if (!cancelled && cause?.name !== "RenderingCancelledException") {
@@ -145,8 +166,8 @@ export function PdfReader({ book, onFinished, onReview, onClose, onProgress }: P
         setLoading(false);
       }
     });
-    return () => { cancelled = true; renderTask.current?.cancel(); };
-  }, [page, pages, zoom, viewportVersion]);
+    return () => { cancelled = true; renderTasks.current.forEach((task) => task.cancel()); };
+  }, [shownPages.join(), pages, zoom, viewportVersion]);
 
   useEffect(() => {
     if (!pages) return;
@@ -166,22 +187,13 @@ export function PdfReader({ book, onFinished, onReview, onClose, onProgress }: P
       if (["ArrowLeft", "PageUp"].includes(event.key)) { event.preventDefault(); move(-1); }
       if (event.key === "Escape") {
         if (searchOpen) closeSearch();
-        else if (actionsOpen) setActionsOpen(false);
+        else if (settingsOpen) setSettingsOpen(false);
         else onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
-
-  useEffect(() => {
-    if (!actionsOpen) return;
-    const close = (event: PointerEvent) => { if (!actions.current?.contains(event.target as Node)) setActionsOpen(false); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setActionsOpen(false); };
-    document.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("pointerdown", close); window.removeEventListener("keydown", escape); };
-  }, [actionsOpen]);
 
   useEffect(() => {
     const run = ++searchRun.current;
@@ -200,7 +212,7 @@ export function PdfReader({ book, onFinished, onReview, onClose, onProgress }: P
   function openBookSearch() {
     setSearchOpen(true);
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#book-search-panel input")?.focus());
-    setActionsOpen(false);
+    setSettingsOpen(false);
     setRadioOpen(false);
   }
 
@@ -274,31 +286,40 @@ export function PdfReader({ book, onFinished, onReview, onClose, onProgress }: P
 
   function move(amount: number) {
     setPage((current) => {
-      const next = Math.max(1, Math.min(pages || 1, current + amount));
-      if (next !== current) {
-        pageSound.current?.play(amount > 0 ? "next" : "previous", "soft");
-      }
+      const last = pages || 1;
+      let next: number;
+      if (spreadActive) {
+        const start = spreadStart(current);
+        next = amount > 0 ? start + (start === 1 ? 1 : 2) : Math.max(1, start - 2);
+        if (next > last) next = current;
+      } else next = Math.max(1, Math.min(last, current + amount));
+      if (next !== current) pageSound.current?.play(amount > 0 ? "next" : "previous", settingsRef.current.pageTurnSound);
       return next;
     });
   }
 
-  const percent = pages ? Math.round(page / pages * 100) : 0;
+  const percent = pages ? Math.round(lastShown / pages * 100) : 0;
+  const pageLabel = shownPages.length > 1 ? `Pages ${shownPages[0]}–${lastShown}` : `Page ${firstShown}`;
 
-  return <main className="pdf-reader">
+  return <main className={`pdf-reader pdf-tone-${settings.theme}`}>
     <header className="pdf-reader-hud">
       <button className="pdf-reader-exit" onClick={onClose}><span>←</span> Library</button>
-      <div className="pdf-reader-location"><small title={book.title}>{book.title}</small><strong>{pages ? `Page ${page} of ${pages}` : "Opening PDF"}</strong></div>
-      <nav ref={actions} aria-label="PDF view controls"><button className="pdf-reader-search" onClick={openBookSearch} aria-label="Search book" aria-expanded={searchOpen} aria-controls="book-search-panel" title="Search book (Ctrl/Cmd+F)"><MagnifyingGlassIcon size={16} /></button><button className={`pdf-reader-book ${actionsOpen ? "active" : ""}`} onClick={() => { setActionsOpen((open) => !open); setRadioOpen(false); }} aria-expanded={actionsOpen}>Book</button><button className={`pdf-reader-ambience ${radioOpen ? "active" : ""}`} onClick={() => { setRadioOpen((open) => !open); setActionsOpen(false); }}>Radio</button><button onClick={() => setZoom((value) => Math.max(.65, value - .1))} aria-label="Zoom out">−</button><button className="pdf-reader-fit" onClick={() => setZoom(1)}>Fit</button><button onClick={() => setZoom((value) => Math.min(2.2, value + .1))} aria-label="Zoom in">+</button>{actionsOpen && <aside className="pdf-book-popover"><small>LIBRARY</small><strong title={book.title}>{book.title}</strong><FinishedBookAction finishedAt={book.finishedAt} rating={book.rating} onChange={onFinished} onReview={onReview} /></aside>}</nav>
+      <div className="pdf-reader-location"><small title={book.title}>{book.title}</small><strong>{pages ? `${pageLabel} of ${pages}` : "Opening PDF"}</strong></div>
+      <nav ref={actions} aria-label="PDF view controls"><button className="pdf-reader-search" onClick={openBookSearch} aria-label="Search book" aria-expanded={searchOpen} aria-controls="book-search-panel" title={`Search book (${modifierLabel}+F)`}><MagnifyingGlassIcon size={16} /></button><button className={`pdf-reader-ambience ${radioOpen ? "active" : ""}`} onClick={() => { setRadioOpen((open) => !open); setSettingsOpen(false); }}>Radio</button><button onClick={() => setZoom((value) => Math.max(.65, value - .1))} aria-label="Zoom out">−</button><button className="pdf-reader-fit" onClick={() => setZoom(1)}>Fit</button><button onClick={() => setZoom((value) => Math.min(2.2, value + .1))} aria-label="Zoom in">+</button><button className={`pdf-reader-aa ${settingsOpen ? "active" : ""}`} aria-expanded={settingsOpen} onClick={() => { setSettingsOpen((open) => !open); setRadioOpen(false); setSearchOpen(false); }}>Aa</button></nav>
     </header>
     <div ref={stage} className="pdf-reader-stage">
-      <canvas ref={canvas} className={loading ? "loading" : ""} aria-label={`${book.title}, page ${page}`} />
+      <div ref={spread} className={`pdf-spread ${shownPages.length > 1 ? "is-spread" : ""}`}>
+        <canvas ref={canvas} className={loading ? "loading" : ""} aria-label={`${book.title}, page ${firstShown}`} />
+        {shownPages.length > 1 && <canvas ref={facingCanvas} className={loading ? "loading" : ""} aria-label={`${book.title}, page ${lastShown}`} />}
+      </div>
       {loading && !error && <div className="pdf-reader-loading">Preparing page {page}</div>}
       {error && <div className="pdf-reader-error"><strong>Unable to display this PDF</strong><span>{error}</span><button onClick={onClose}>Return to library</button></div>}
     </div>
-    <button className="pdf-page-turn pdf-page-turn-left" style={{ width: margins.left }} onClick={() => move(-1)} disabled={!!error || page <= 1} aria-label="Previous page"><span aria-hidden="true">‹</span></button>
-    <button className="pdf-page-turn pdf-page-turn-right" style={{ width: margins.right }} onClick={() => move(1)} disabled={!!error || !pages || page >= pages} aria-label="Next page"><span aria-hidden="true">›</span></button>
+    <button className="pdf-page-turn pdf-page-turn-left" style={{ width: margins.left }} onClick={() => move(-1)} disabled={!!error || firstShown <= 1} aria-label="Previous page"><span aria-hidden="true">‹</span></button>
+    <button className="pdf-page-turn pdf-page-turn-right" style={{ width: margins.right }} onClick={() => move(1)} disabled={!!error || !pages || lastShown >= pages} aria-label="Next page"><span aria-hidden="true">›</span></button>
     <BookSearchPanel open={searchOpen} query={searchQuery} mode={searchMode} onMode={setSearchMode} error={searchError} status={searchStatus} onRetry={() => setSearchRetry((value) => value + 1)} results={searchResults} activeIndex={searchResults.findIndex((result) => result.id === searchSelected)} searching={searching} progress={searchProgress} onQuery={setSearchQuery} onSelect={selectSearchResult} onClose={closeSearch} />
-    <footer className="pdf-reader-footer"><span>{percent}%</span><input type="range" min="1" max={Math.max(1, pages)} value={page} onChange={(event) => setPage(Number(event.target.value))} aria-label="PDF page" aria-valuetext={`Page ${page} of ${pages}`} style={{ "--pdf-progress": `${percent}%` } as React.CSSProperties} /><span>{pages ? `${page} / ${pages}` : "—"}</span></footer>
+    <footer className="pdf-reader-footer"><span>{percent}%</span><input type="range" min="1" max={Math.max(1, pages)} value={page} onChange={(event) => setPage(Number(event.target.value))} aria-label="PDF page" aria-valuetext={`${pageLabel} of ${pages}`} style={{ "--pdf-progress": `${percent}%` } as React.CSSProperties} /><span>{pages ? `${lastShown} / ${pages}` : "—"}</span></footer>
+    <ReadingSettings open={settingsOpen} format="pdf" book={book} collections={collections} settings={settings} onChange={setSettings} onToggleCollection={onToggleCollection} onFinished={onFinished} onReview={onReview} onSoundPreview={(level) => pageSound.current?.play("next", level)} onClose={() => setSettingsOpen(false)} />
     <ReadingRadio open={radioOpen} onClose={() => setRadioOpen(false)} onOpen={() => setRadioOpen(true)} />
   </main>;
 }
