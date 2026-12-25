@@ -2,6 +2,12 @@ name: Publish Arrakis release
 
 on:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Installers to build. Rerun one platform to finish a release whose other platform already published.
+        type: choice
+        options: [all, macos, windows]
+        default: all
   push:
     tags:
       - "v*"
@@ -14,20 +20,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Choose platforms
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - id: pick
+        shell: bash
+        env:
+          PLATFORMS: ${{ inputs.platforms || 'all' }}
+        run: |
+          windows='{"name":"Windows x64","platform":"windows-latest","rust_targets":"","args":"--bundles nsis"}'
+          # Pinned instead of macos-latest, which repeatedly failed to get a hosted runner.
+          macos='{"name":"macOS universal","platform":"macos-15","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin","args":"--target universal-apple-darwin"}'
+          case "$PLATFORMS" in
+            macos) include="[$macos]" ;;
+            windows) include="[$windows]" ;;
+            *) include="[$windows,$macos]" ;;
+          esac
+          echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
+
   publish:
     name: ${{ matrix.name }}
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: Windows x64
-            platform: windows-latest
-            rust_targets: ""
-            args: "--bundles nsis"
-          - name: macOS universal
-            platform: macos-latest
-            rust_targets: "aarch64-apple-darwin,x86_64-apple-darwin"
-            args: "--target universal-apple-darwin"
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.platform }}
 
     steps:
