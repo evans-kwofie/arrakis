@@ -32,8 +32,9 @@ jobs:
           PLATFORMS: ${{ inputs.platforms || 'all' }}
         run: |
           windows='{"name":"Windows x64","platform":"windows-latest","rust_targets":"","args":"--bundles nsis"}'
-          # Pinned instead of macos-latest, which repeatedly failed to get a hosted runner.
-          macos='{"name":"macOS universal","platform":"macos-15","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin","args":"--target universal-apple-darwin"}'
+          # Intel runner: GitHub's arm64 macOS pool repeatedly had no capacity. It still builds
+          # the universal (Apple Silicon + Intel) app, since Rust cross-compiles both targets.
+          macos='{"name":"macOS universal","platform":"macos-15-intel","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin","args":"--target universal-apple-darwin"}'
           case "$PLATFORMS" in
             macos) include="[$macos]" ;;
             windows) include="[$windows]" ;;
